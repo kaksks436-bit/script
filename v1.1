@@ -18518,7 +18518,7 @@ do
         botHelp.TextYAlignment = Enum.TextYAlignment.Top
         botHelp.TextXAlignment = Enum.TextXAlignment.Left
         botHelp.TextColor3 = Color3.fromRGB(170, 225, 230)
-        botHelp.Text = "BOT COMMANDS (type in Roblox chat):\n.give username  - owner grants access (perms optional)\n.remove username  - owner revokes access\n.bots username1,username2,...  - register bot accounts as allies (.bots clear resets)\n.autoarrest  - toggle original Arrest Aura on all bots\n.check perms  - show permitted players\n.protect / .protect username [speed]  - orbit and retaliate (optional orbit speed)\n.kill username  - repeat attack\n.loopkill username  - keep attacking through respawns until .stop\n.orbit  - circle the controller\n.orbit username [speed]  - circle that player (speed default 0.75)\n.bring  - teleport bots to controller\n.stage  - teleport bots to stage coordinates\n.follow  - follow controller\n.follow username  - follow that player\n.dance  - dance\n.dance2 / .dance3 / .wave / .point / .cheer / .laugh  - emotes\n.autohvh username  - hunt that player hit-and-run style\n.spin / .shake / .jump / .sit / .flip  - bot effects (un- stops)\n.circle / .line / .wall / .stack / .scatter  - formations around a player\n.meelekill username  - kill that player with fists\n.un<command>  - undo that command (unbring, unloopfollow, ...)\n.stop  - stop all bot actions in place"
+        botHelp.Text = "BOT COMMANDS (type in Roblox chat):\n.give username  - owner grants access (perms optional)\n.remove username  - owner revokes access\n.bots username1,username2,...  - register bot accounts as allies (.bots clear resets)\n.autoarrest  - toggle original Arrest Aura on all bots\n.check perms  - show permitted players\n.protect / .protect username [speed]  - orbit and retaliate (optional orbit speed)\n.kill username  - repeat attack\n.loopkill username  - keep attacking through respawns until .stop\n.orbit  - circle the controller\n.orbit username [speed]  - circle that player (speed default 0.75)\n.bring  - teleport bots to controller\n.stage  - teleport bots to stage coordinates\n.follow  - follow controller\n.follow username  - follow that player\n.kick / .forcekick username  - one bot force kicks that user\n.fling username  - one bot fling cars that user until .stop\n.dance  - dance\n.dance2 / .dance3 / .wave / .point / .cheer / .laugh  - emotes\n.autohvh username  - hunt that player hit-and-run style\n.spin / .shake / .jump / .sit / .flip  - bot effects (un- stops)\n.circle / .line / .wall / .stack / .scatter  - formations around a player\n.meelekill username  - kill that player with fists\n.un<command>  - undo that command (unbring, unloopfollow, ...)\n.stop  - stop all bot actions in place"
         botHelp.ZIndex = 73
 
         local botLanguages = {"English", "Español", "Français", "日本語", "中文（简体）", "Deutsch"}
@@ -18557,6 +18557,8 @@ do
             {".stage", "teleport bots to stage coordinates", "llevar bots a las coordenadas del escenario", "téléporter les bots aux coordonnées de scène", "ステージ座標へ転送", "传送机器人至舞台坐标", "Bots zu Bühnenkoordinaten teleportieren"},
             {".follow", "follow controller", "seguir al controlador", "suivre le contrôleur", "操作する人についていく", "跟随控制者", "Steuerndem folgen"},
             {".follow username", "follow that player", "seguir a ese jugador", "suivre ce joueur", "そのプレイヤーについていく", "跟随该玩家", "Diesem Spieler folgen"},
+            {".kick / .forcekick username", "one bot force kicks that user", "un solo bot expulsa a ese jugador", "un bot expulse de force ce joueur", "1人のbotがそのプレイヤーを強制キック", "一个机器人强制踢出该玩家", "ein Bot kickt diesen Spieler gewaltsam"},
+            {".fling username", "one bot fling cars that user until .stop", "un solo bot lanza coches a ese jugador hasta .stop", "un bot lance des voitures sur ce joueur jusqu'à .stop", "1人のbotがそのプレイヤーに車を衝突（.stopまで）", "一个机器人用车撞击该玩家直到 .stop", "ein Bot wirft Autos auf diesen Spieler bis .stop"},
             {".dance", "dance", "bailar", "danser", "ダンス", "跳舞", "Tanzen"},
             {".meelekill username", "kill that player with fists", "matar a ese jugador a puñetazos", "tuer ce joueur à coups de poing", "そのプレイヤーを拳で倒す", "用拳头打死该玩家", "Diesen Spieler mit Fäusten töten"},
             {".wallbang", "toggle wallbang (shoot through walls)", "disparos a través de paredes", "tirs à travers les murs", "壁越し射撃を切替", "切换穿墙射击", "Durch-Wände-Schießen umschalten"},
@@ -19022,6 +19024,19 @@ do
                 end
             end)
         end
+        local function botIsCriminalShielded()
+            local char = player.Character
+            if not char or not player.Team or not player.Team.Name:lower():find("crim") then return false end
+            return hasShield(char, false)
+        end
+        local function stopBotKickSession()
+            if Settings.ForceKick and Settings.ForceKick.Stop then pcall(Settings.ForceKick.Stop) end
+            botExtras.flingTargetName = nil
+            if VehicleFling then
+                pcall(VehicleFling.Set, false)
+                pcall(VehicleFling.SetTarget, nil)
+            end
+        end
         local function performBotCommand(command, argument, sender, orbitSpeedOverride)
             local char = player.Character
             local humanoid = char and char:FindFirstChildOfClass("Humanoid")
@@ -19262,6 +19277,7 @@ do
                 local target = (argument == "" or speed) and sender or findCommandPlayer(argument)
                 if target and target ~= player then
                     stopProtectMonitoring()
+                    stopBotKickSession()
                     botExtras.orbitSpeed = orbitSpeedOverride or ((speed and speed > 0) and speed or 0.75)
                     protectedPlayer, botLeader, botFollowing = target, target, true
                     botAttackTarget, autoDefend, botOrbit = nil, true, true
@@ -19420,6 +19436,7 @@ do
                 end
             elseif command == "orbit" then
                 stopProtectMonitoring()
+                stopBotKickSession()
                 botExtras.orbitSpeed = orbitSpeedOverride or 0.75
 
                 local target = (argument == "") and sender or findCommandPlayer(argument)
@@ -19430,14 +19447,16 @@ do
                 end
             elseif command == "bring" then
                 stopProtectMonitoring()
+                stopBotKickSession()
                 protectedPlayer, botLeader, botFollowing = nil, sender, true
                 botAttackTarget, autoDefend, botOrbit = nil, false, false
                 formationIndex, formationSpacing = 1, 3
                 local root = char and char:FindFirstChild("HumanoidRootPart")
                 local leaderRoot = sender.Character and sender.Character:FindFirstChild("HumanoidRootPart")
-                if root and leaderRoot then root.CFrame = leaderRoot.CFrame * formationOffset(collisionFreeSlot(leaderRoot)) end
+                if root and leaderRoot and not botIsCriminalShielded() then root.CFrame = leaderRoot.CFrame * formationOffset(collisionFreeSlot(leaderRoot)) end
             elseif command == "stage" then
                 stopProtectMonitoring()
+                stopBotKickSession()
 
                 protectedPlayer, botLeader, botFollowing = nil, nil, false
                 botAttackTarget, autoDefend, botOrbit = nil, false, false
@@ -19452,6 +19471,7 @@ do
                 end
             elseif command == "follow" then
                 stopProtectMonitoring()
+                stopBotKickSession()
 
                 local target = (argument == "") and sender or findCommandPlayer(argument)
                 if target then
@@ -19462,13 +19482,26 @@ do
             elseif command == "kick" or command == "forcekick" then
                 local target = findCommandPlayer(argument)
                 if target and target ~= player and not isBotWhitelisted(target) and botExtras.isElectedBot() then
-                    YDSelectedTargetName = target.Name
-                    PortFire("forcekick_selected")
+                    if botIsCriminalShielded() then
+                        task.spawn(function()
+                            while botIsCriminalShielded() and target.Parent == Players do
+                                task.wait(0.25)
+                            end
+                            if target.Parent == Players then
+                                YDSelectedTargetName = target.Name
+                                PortFire("forcekick_selected")
+                            end
+                        end)
+                    else
+                        YDSelectedTargetName = target.Name
+                        PortFire("forcekick_selected")
+                    end
                 end
             elseif command == "loopfollow" then
                 local target = findCommandPlayer(argument)
                 if target and target ~= player then
                     stopProtectMonitoring()
+                    stopBotKickSession()
                     botExtras.loopHomeTarget = target
                     botExtras.loopHomeMode = "follow"
                     protectedPlayer, botLeader, botFollowing = nil, target, true
@@ -19477,6 +19510,7 @@ do
                 end
             elseif command == "loopbring" then
                 stopProtectMonitoring()
+                stopBotKickSession()
                 botExtras.loopHomeTarget = sender
                 botExtras.loopHomeMode = "bring"
                 protectedPlayer, botLeader, botFollowing = nil, sender, true
@@ -19484,7 +19518,7 @@ do
                 formationIndex, formationSpacing = 1, 3
                 local root3 = char and char:FindFirstChild("HumanoidRootPart")
                 local leaderRoot3 = sender.Character and sender.Character:FindFirstChild("HumanoidRootPart")
-                if root3 and leaderRoot3 then root3.CFrame = leaderRoot3.CFrame * formationOffset(collisionFreeSlot(leaderRoot3)) end
+                if root3 and leaderRoot3 and not botIsCriminalShielded() then root3.CFrame = leaderRoot3.CFrame * formationOffset(collisionFreeSlot(leaderRoot3)) end
             elseif command == "killaura" then
                 local radius = tonumber(argument)
                 if not radius and argument ~= "" then radius = 25 end
@@ -19952,6 +19986,7 @@ do
             local root = char and char:FindFirstChild("HumanoidRootPart")
             local humanoid = char and char:FindFirstChildOfClass("Humanoid")
             if not root or not humanoid or humanoid.Health <= 0 then return end
+            if botIsCriminalShielded() or (Settings.ForceKick and Settings.ForceKick.IsRunning and Settings.ForceKick.IsRunning()) then return end
             if botExtras.autoHvhTarget then
                 if botExtras.autoHvhTarget.Parent ~= Players then
                     botExtras.autoHvhTarget = nil
@@ -21398,6 +21433,9 @@ Settings.ForceKick = {
     Stop = function()
         unforcekick()
     end,
+    IsRunning = function()
+        return kick_get_target() ~= nil
+    end,
 }
 
 ydPreset.bind("forcekick_selected", nil, nil, function()
@@ -21423,8 +21461,8 @@ Tabs.Combat    = Window:Tab({ Title = "Combat", Icon = "crosshair" })
 Tabs.Target    = Window:Tab({ Title = "Target", Icon = "target" })
 Tabs.Locations = Window:Tab({ Title = "Locations", Icon = "map-pin" })
 Tabs.Vehicles  = Window:Tab({ Title = "Vehicles", Icon = "car" })
-Tabs.Configs   = Window:Tab({ Title = "Configs", Icon = "layers" })
 Tabs.Misc     = Window:Tab({ Title = "Misc", Icon = "wrench" })
+Tabs.Configs   = Window:Tab({ Title = "Configs", Icon = "layers" })
 
 
 
@@ -21455,6 +21493,361 @@ Controls.ArrestAura = Tabs.Misc:Toggle({
         if ArrestAura and ArrestAura.Set then ArrestAura.Set(State) end
     end,
 })
+
+-- Cheat Detector: ported from altyapı (same checks/thresholds; alerts via UI:Notify).
+local CheatDetectorCtl = (function()
+    local enabled, alive, generation = false, true, 0
+    local positions, flags, flagged, characters, spawnTimes = {}, {}, {}, {}, {}
+    local leaving = nil
+    local overlap = OverlapParams.new()
+    pcall(function() overlap.CollisionGroup = "Players" end)
+    overlap.FilterType = Enum.RaycastFilterType.Exclude
+    local carOverlap = OverlapParams.new()
+    carOverlap.FilterType = Enum.RaycastFilterType.Include
+    carOverlap.MaxParts = 1
+    local whiteliststates = {
+        [Enum.HumanoidStateType.Running] = true,
+        [Enum.HumanoidStateType.Jumping] = true,
+        [Enum.HumanoidStateType.Freefall] = true,
+        [Enum.HumanoidStateType.Landed] = true,
+        [Enum.HumanoidStateType.FallingDown] = true,
+        [Enum.HumanoidStateType.GettingUp] = true,
+        [Enum.HumanoidStateType.Climbing] = true,
+        [Enum.HumanoidStateType.Seated] = true,
+        [Enum.HumanoidStateType.Ragdoll] = true,
+        [Enum.HumanoidStateType.Dead] = true,
+        [Enum.HumanoidStateType.None] = true,
+    }
+
+    local function checkPoint(pos, params)
+        for _, part in workspace:GetPartBoundsInRadius(pos, 0, params) do
+            if part.CanCollide and (part:GetClosestPointOnSurface(pos) - pos).Magnitude <= 0.0001 then
+                return false
+            end
+        end
+        return true
+    end
+
+    local function flag(plr, flagType, limit)
+        local id = plr.UserId
+        if flagged[id] then return end
+        flags[id] = flags[id] or {}
+        flags[id][flagType] = (flags[id][flagType] or 0) + 1
+        if flags[id][flagType] > limit then
+            flagged[id] = true
+            local message = "This player may be cheating! (" .. flagType .. "): " .. plr.Name
+            warn("[CheatDetector] " .. message)
+            pcall(function() UI:Notify({ Title = "Cheat Detector", Content = message, Duration = 5, Type = "warn" }) end)
+        end
+    end
+
+    local function reset()
+        table.clear(positions)
+        table.clear(flags)
+        table.clear(flagged)
+        table.clear(characters)
+        table.clear(spawnTimes)
+    end
+
+    local function scan()
+        local carContainer = workspace:FindFirstChild("CarContainer")
+        local doors = workspace:FindFirstChild("Doors")
+        local excludes = {}
+        if carContainer then table.insert(excludes, carContainer) end
+        if doors then table.insert(excludes, doors) end
+        local players = Players:GetPlayers()
+        for _, plr in players do
+            if plr.Character then table.insert(excludes, plr.Character) end
+        end
+        overlap.FilterDescendantsInstances = excludes
+        carOverlap.FilterDescendantsInstances = carContainer and { carContainer } or {}
+        local now = os.clock()
+        for _, plr in players do
+            if plr == LocalPlayer or flagged[plr.UserId] then continue end
+            local character = plr.Character
+            if characters[plr] ~= character then
+                characters[plr] = character
+                positions[plr] = nil
+                spawnTimes[plr] = now
+            end
+            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+            local root = character and character:FindFirstChild("HumanoidRootPart")
+            local head = character and character:FindFirstChild("Head")
+            if not humanoid or humanoid.Health <= 0 or not root or not head then
+                positions[plr] = nil
+                continue
+            end
+            local playerPos = root.Position
+            if not checkPoint(head.Position, overlap) then
+                flag(plr, "phase/noclip", 20)
+            end
+            local state = humanoid:GetState()
+            if not whiteliststates[state] then
+                flag(plr, "invalid state " .. state.Name, 1)
+            end
+            local velo = root.AssemblyLinearVelocity
+            if not humanoid.SeatPart then
+                local nearCar = carContainer and #workspace:GetPartBoundsInRadius(playerPos, 30, carOverlap) > 0
+                if (velo * Vector3.new(1, 0, 1)).Magnitude > 26 and not nearCar then
+                    flag(plr, "speed", 20)
+                end
+                local previous = positions[plr]
+                if previous and ((playerPos - previous[1]) * Vector3.new(1, 0, 1)).Magnitude > 50 and not nearCar then
+                    local isInmate = plr.Team and plr.Team.Name == "Inmates"
+                    if not isInmate or now - (spawnTimes[plr] or now) > 0.1 then
+                        flag(plr, "teleport", 1)
+                    end
+                end
+                if velo.Y > 50 then flag(plr, "highjump", 20) end
+                if not previous or now - previous[2] > 0.2 then
+                    positions[plr] = { playerPos, now }
+                end
+            else
+                positions[plr] = { playerPos, now }
+            end
+        end
+    end
+
+    local function setEnabled(value)
+        value = value == true
+        if value == enabled then return enabled end
+        enabled = value
+        generation += 1
+        reset()
+        if not enabled then
+            if leaving then pcall(function() leaving:Disconnect() end); leaving = nil end
+            return false
+        end
+        leaving = Players.PlayerRemoving:Connect(function(plr)
+            positions[plr], characters[plr], spawnTimes[plr] = nil, nil, nil
+            flags[plr.UserId], flagged[plr.UserId] = nil, nil
+        end)
+        local current = generation
+        task.spawn(function()
+            while alive and enabled and current == generation do
+                local ok, err = pcall(scan)
+                if not ok then
+                    warn("[CheatDetector] Scan stopped: " .. tostring(err))
+                    if current == generation then
+                        enabled = false
+                        if leaving then pcall(function() leaving:Disconnect() end); leaving = nil end
+                    end
+                    break
+                end
+                task.wait(0.05)
+            end
+        end)
+        return true
+    end
+
+    return { Set = setEnabled, Get = function() return enabled end, Unload = function() setEnabled(false) end }
+end)()
+
+-- Anti-Kick V2 / V4 / Anti-Force Kick: ported from altyapı (same behaviors, guarded executor APIs).
+local AntiKickCtl = (function()
+    local v2Enabled, v4Enabled, forceEnabled = false, false, false
+    local v4Generation = 0
+    local forceCleanup = nil
+
+    local function simRadius(radius)
+        if type(setsimulationradius) == "function" then pcall(setsimulationradius, radius) end
+    end
+
+    local MOK_PRESENCE_FILE = "mok_presence.json"
+    local function writeMokPresence()
+        if type(isfile) ~= "function" or type(readfile) ~= "function" or type(writefile) ~= "function" then return end
+        local HttpService = game:GetService("HttpService")
+        local data = {}
+        local okExists, exists = pcall(isfile, MOK_PRESENCE_FILE)
+        if okExists and exists then
+            local okRead, raw = pcall(readfile, MOK_PRESENCE_FILE)
+            if okRead and type(raw) == "string" and raw ~= "" then
+                local okDec, parsed = pcall(function() return HttpService:JSONDecode(raw) end)
+                if okDec and type(parsed) == "table" then data = parsed end
+            end
+        end
+        local now = os.time()
+        for k, v in pairs(data) do
+            if type(v) ~= "table" or (now - (tonumber(v.ts) or 0)) > 20 then data[k] = nil end
+        end
+        data[tostring(LocalPlayer.UserId)] = { ts = now, antiKick = _G.loop == true }
+        local okEnc, encoded = pcall(function() return HttpService:JSONEncode(data) end)
+        if okEnc and type(encoded) == "string" then pcall(writefile, MOK_PRESENCE_FILE, encoded) end
+    end
+
+    local function setV2(value)
+        v2Enabled = value == true
+        _G.loop = v2Enabled
+        writeMokPresence()
+        if v2Enabled then
+            task.spawn(function()
+                while _G.loop and v2Enabled do
+                    simRadius(0)
+                    task.wait()
+                end
+            end)
+        end
+        return v2Enabled
+    end
+
+    local function setV4(value)
+        v4Enabled = value == true
+        v4Generation += 1
+        local generation = v4Generation
+        local env = (type(getgenv) == "function" and getgenv()) or _G
+        env.ReplicationDisabled = v4Enabled
+        if v4Enabled then
+            task.spawn(function()
+                while v4Enabled and generation == v4Generation do
+                    task.wait()
+                    if env.ReplicationDisabled then simRadius(0) else simRadius(1000) end
+                end
+            end)
+        else
+            simRadius(1000)
+        end
+        return v4Enabled
+    end
+
+    local function stopForce()
+        if forceCleanup then
+            local cleanup = forceCleanup
+            forceCleanup = nil
+            cleanup()
+        end
+    end
+
+    local function startForce()
+        stopForce()
+        local env = (type(getgenv) == "function" and getgenv()) or _G
+        local cars = workspace:WaitForChild("CarContainer")
+        local modified, prompts, connections = {}, {}, {}
+        local running = true
+        env.ReplicationDisabled = true
+
+        local function getHumanoid()
+            local h = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+            return h and h.Health > 0 and h or nil
+        end
+        local function connect(signal, fn)
+            table.insert(connections, signal:Connect(fn))
+        end
+        local function modify(part)
+            if not part:IsA("BasePart") or part.CollisionGroup == "Wheels" then return end
+            modified[part] = modified[part] or { part.CanCollide, part.CanTouch }
+            part.CanCollide, part.CanTouch = false, false
+            if not (part:IsA("Seat") or part:IsA("VehicleSeat")) or part.Name ~= part.ClassName or prompts[part] then return end
+            local prompt = Instance.new("ProximityPrompt")
+            prompt.ActionText, prompt.MaxActivationDistance, prompt.RequiresLineOfSight = "Enter", 10, false
+            prompt.Enabled = false
+            prompt.Parent = part
+            prompts[part] = prompt
+            prompt.Triggered:Connect(function()
+                local h = getHumanoid()
+                if h then part:Sit(h) end
+            end)
+        end
+
+        connect(cars.DescendantAdded, modify)
+        for _, part in cars:GetDescendants() do
+            if part:IsA("BasePart") then modify(part) end
+        end
+
+        task.spawn(function()
+            while running do
+                local h = getHumanoid()
+                for seat, prompt in pairs(prompts) do
+                    if seat.Parent and prompt.Parent then
+                        prompt.Enabled = not seat.Occupant and not (h and h.SeatPart)
+                    end
+                end
+                simRadius(env.ReplicationDisabled and 0 or math.huge)
+                task.wait()
+            end
+        end)
+
+        forceCleanup = function()
+            running = false
+            env.ReplicationDisabled = false
+            for _, c in ipairs(connections) do pcall(function() c:Disconnect() end) end
+            for part, v in pairs(modified) do
+                if part.Parent then
+                    pcall(function()
+                        part.CanCollide, part.CanTouch = v[1], v[2]
+                    end)
+                end
+            end
+            for _, prompt in pairs(prompts) do
+                pcall(function() prompt:Destroy() end)
+            end
+            simRadius(math.huge)
+        end
+    end
+
+    local function setForce(value)
+        forceEnabled = value == true
+        if forceEnabled then
+            local ok, err = pcall(startForce)
+            if not ok then
+                forceEnabled = false
+                warn("[AntiForceKick] start failed: " .. tostring(err))
+                pcall(function() UI:Notify({ Title = "Anti-Force Kick", Content = "Start failed: " .. tostring(err), Duration = 4, Type = "warn" }) end)
+            end
+        else
+            stopForce()
+        end
+        return forceEnabled
+    end
+
+    return {
+        V2 = setV2,
+        V4 = setV4,
+        Force = setForce,
+        Unload = function()
+            setV2(false)
+            setV4(false)
+            setForce(false)
+        end,
+    }
+end)()
+
+Tabs.Misc:Section({ Title = "Anti-Cheat" })
+Controls.CheatDetector = Tabs.Misc:Toggle({
+    Title = "Cheat Detector",
+    Value = false,
+    Callback = function(State)
+        if CheatDetectorCtl and CheatDetectorCtl.Set then CheatDetectorCtl.Set(State) end
+    end,
+})
+
+Tabs.Misc:Section({ Title = "Anti-Kick" })
+Controls.AntiKickV2 = Tabs.Misc:Toggle({
+    Title = "Anti-Kick V2",
+    Value = false,
+    Callback = function(State)
+        if AntiKickCtl and AntiKickCtl.V2 then
+            local on = AntiKickCtl.V2(State)
+            if State and not on then
+                pcall(function() UI:Notify({ Title = "Anti-Kick V2", Content = "Executor file APIs unavailable", Duration = 4, Type = "warn" }) end)
+            end
+        end
+    end,
+})
+Controls.AntiKickV4 = Tabs.Misc:Toggle({
+    Title = "Anti-Kick V4",
+    Value = false,
+    Callback = function(State)
+        if AntiKickCtl and AntiKickCtl.V4 then AntiKickCtl.V4(State) end
+    end,
+})
+Controls.AntiForceKick = Tabs.Misc:Toggle({
+    Title = "Anti-Force Kick",
+    Value = false,
+    Callback = function(State)
+        if AntiKickCtl and AntiKickCtl.Force then AntiKickCtl.Force(State) end
+    end,
+})
+
 local flingPlayerAddedConnection, flingPlayerRemovingConnection
 
 Tabs.Player:Section({ Title = "Movement & Physics" })
@@ -21556,7 +21949,7 @@ Controls.AntiVoid = Tabs.Player:Toggle({ Title = "Anti-Void", Value = Settings.A
 
 Controls.AntiSitBring = Tabs.Player:Toggle({ Title = "Anti-Sit / Bring", Value = Settings.AntiSitBring == true, Callback = function(State) Settings.AntiSitBring = State SafetyProtections.Set("AntiSitBring", State) end })
 
-Controls.AntiElectricFence = Tabs.Player:Toggle({ Title = "Anti-Electric Fence", Value = Settings.AntiElectricFence == true, Callback = function(State) Settings.AntiElectricFence = State SafetyProtections.Set("AntiElectricFence", State) end })
+Controls.AntiElectricFence = Tabs.Player:Toggle({ Title = "Godmode Fence", Value = Settings.AntiElectricFence == true, Callback = function(State) Settings.AntiElectricFence = State SafetyProtections.Set("AntiElectricFence", State) end })
 
 Controls.AntiSkyBarrier = Tabs.Player:Toggle({ Title = "Anti-Sky Barrier", Value = Settings.AntiSkyBarrier == true, Callback = function(State) Settings.AntiSkyBarrier = State SafetyProtections.Set("AntiSkyBarrier", State) end })
 
@@ -21565,6 +21958,15 @@ Controls.AntiKick = Tabs.Player:Toggle({ Title = "Anti-Kick", Value = Settings.A
 Controls.AntiInvis = Tabs.Player:Toggle({ Title = "Anti-Invis", Value = true, Callback = function(State) AntiInvis.Set(State) end })
 
 Controls.TaseBypass = Tabs.Player:Toggle({ Title = "Tase Bypass", Value = true, Callback = function(State) Settings.TaseBypass = State TaseBypassCtl.Set(State) end })
+
+Controls.RiotShieldWallbang = Tabs.Player:Toggle({
+    Title = "Riot Shield Bypass",
+    Value = Settings.RiotShieldWallbang == true,
+    Callback = function(State)
+        Settings.RiotShieldWallbang = State
+        RiotShieldWallbang.Set(State)
+    end,
+})
         ;(function()
             -- default-on safety toggles at startup (user can turn them off)
             for _, name in ipairs({ "AntiVoid", "AntiElectricFence", "AntiSkyBarrier", "AntiKick", "AntiInvis", "TaseBypass" }) do
@@ -21844,21 +22246,6 @@ Controls.AutoGuns = Tabs.Weapons:Toggle({
 })
 end
 
-Tabs.Weapons:Section({ Title = "Gun Appearance" })
-Controls.YDGunAppearance = Tabs.Weapons:Toggle({ Title = "Gun Appearance", Value = false, Callback = function() PortFire("gun_appearance") end })
-Controls.YDGunAppearancePick = Tabs.Weapons:Dropdown({
-    Title = "Gun Model",
-    Parent = "Gun Appearance",
-    Values = { "GHXST", "RayGun", "Anime", "HelloKitty", "Purple EVO", "Abstract", "Tactical", "G36C", "Death Machine" },
-    Value = "GHXST",
-    Callback = function(Value)
-        local names = { "GHXST", "RayGun", "Anime", "HelloKitty", "Purple EVO", "Abstract", "Tactical", "G36C", "Death Machine" }
-        local index = table.find(names, Value)
-        local choice = PortPreset.choices["gun_model"]
-        if index and choice and choice.set then choice.set(index) end
-    end,
-})
-
 do
 Tabs.Effects:Section({ Title = "Combat Effects" })
 
@@ -21879,11 +22266,6 @@ Controls.CustomCrosshair = Tabs.Effects:Toggle({ Title = "Custom Crosshair", Ico
 Controls.CrosshairStyle = Tabs.Effects:Dropdown({ Title = "Crosshair Style", Parent = "Custom Crosshair", Values = { "Cross", "Dot", "T-Cross" }, Value = "Cross", Callback = function(Value) Settings.CrosshairStyle = Value or "Cross" end })
 
 Controls.CrosshairGap = Tabs.Effects:Slider({ Title = "Crosshair Gap", Parent = "Custom Crosshair", Value = { Min = 1, Max = 16, Default = 5 }, Callback = function(Value) Settings.CrosshairGap = tonumber(Value) or 5 end })
-
-Controls.Hitmarker = Tabs.Effects:Toggle({ Title = "Hitmarker", Icon = "hitmarker", Value = false, Callback = function(State) Settings.Hitmarker = State end })
-local _hitColors = { "White", "Red", "Green", "Blue", "Purple", "Yellow", "Cyan", "Orange", "Pink" }
-Controls.HitmarkerColor = Tabs.Effects:Dropdown({ Title = "Hitmarker Color", Parent = "Hitmarker", Values = _hitColors, Value = "White", Callback = function(Value) Settings.HitmarkerColor = Value end })
-Controls.KillHitmarkerColor = Tabs.Effects:Dropdown({ Title = "Kill Hitmarker Color", Parent = "Hitmarker", Values = _hitColors, Value = "Red", Callback = function(Value) Settings.KillHitmarkerColor = Value end })
 
 Controls.KillScreenFx = Tabs.Effects:Toggle({ Title = "Kill Screen Glow", Icon = "sparkles", Value = Settings.KillScreenFx or false, Callback = function(State) Settings.KillScreenFx = State end })
 
@@ -23033,15 +23415,6 @@ Controls.WallbangV2 = Tabs.Combat:Toggle({
     Callback = function(State) setWallbangMode("WallbangV2", State) end,
 })
 
-Controls.RiotShieldWallbang = Tabs.Combat:Toggle({
-    Title = "Riot Shield Wallbang",
-    Value = Settings.RiotShieldWallbang == true,
-    Callback = function(State)
-        Settings.RiotShieldWallbang = State
-        RiotShieldWallbang.Set(State)
-    end,
-})
-
 Controls.VehicleWallbang = Tabs.Combat:Toggle({
     Title = "Vehicle Wallbang",
     Value = Settings.VehicleWallbang == true,
@@ -23281,6 +23654,104 @@ Controls.YDForceKick = Tabs.Target:Button({ Title = "Force Kick", Callback = fun
     PortFire("forcekick_selected")
 end })
 Controls.YDForceKickStop = Tabs.Target:Button({ Title = "Stop Force Kick", Callback = function() PortFire("forcekick_stop") end })
+
+-- Auto Rejoin: while ON, kicks aimed at us are swallowed and we rejoin the same
+-- server. Covers Force Kick, PortFire forcekick paths and Admin Valkyrie ;kick.
+local AutoRejoinCtl = (function()
+    local enabled, rejoining, hooked = false, false, false
+    local oldNamecall = nil
+    local removingConn, teleportFailConn = nil, nil
+    local pendingPlaceId, pendingJobId, fallbackTried = nil, nil, false
+
+    local function notify(msg, msgType)
+        pcall(function()
+            UI:Notify({ Title = "Auto Rejoin", Content = tostring(msg), Duration = 4, Type = msgType or "success" })
+        end)
+    end
+
+    local function rejoin(reason)
+        if rejoining then return end
+        rejoining = true
+        fallbackTried = false
+        local placeId, jobId = game.PlaceId, game.JobId
+        pendingPlaceId, pendingJobId = placeId, jobId
+        notify("Rejoining same server (" .. tostring(reason) .. ")...", "warn")
+        task.spawn(function()
+            local attempt, maxAttempts = 0, 5
+            while enabled and attempt < maxAttempts do
+                attempt += 1
+                local ok, err = pcall(function()
+                    game:GetService("TeleportService"):TeleportToPlaceInstance(placeId, jobId, LocalPlayer)
+                end)
+                if ok then return end
+                warn("[AutoRejoin] teleport attempt " .. attempt .. " failed: " .. tostring(err))
+                task.wait(1.5 * attempt)
+            end
+            rejoining = false
+            if enabled then
+                notify("Rejoin failed after " .. maxAttempts .. " attempts", "error")
+            end
+        end)
+    end
+
+    local function setEnabled(value)
+        value = value == true
+        if value == enabled then return enabled end
+        enabled = value
+        if not enabled then
+            rejoining = false
+            pendingPlaceId, pendingJobId, fallbackTried = nil, nil, false
+            if removingConn then pcall(function() removingConn:Disconnect() end); removingConn = nil end
+            if teleportFailConn then pcall(function() teleportFailConn:Disconnect() end); teleportFailConn = nil end
+            return false
+        end
+        if not hooked and type(hookmetamethod) == "function" and type(getnamecallmethod) == "function" then
+            local closure = function(self, ...)
+                local method = getnamecallmethod()
+                if enabled and (method == "Kick" or method == "kick") and self == LocalPlayer then
+                    task.spawn(rejoin, "kick intercepted")
+                    return nil
+                end
+                return oldNamecall(self, ...)
+            end
+            if type(newcclosure) == "function" then closure = newcclosure(closure) end
+            local ok, result = pcall(hookmetamethod, game, "__namecall", closure)
+            if ok and result then
+                oldNamecall = result
+                hooked = true
+            else
+                warn("[AutoRejoin] hookmetamethod unavailable: " .. tostring(result))
+            end
+        end
+        removingConn = Players.PlayerRemoving:Connect(function(plr)
+            if plr == LocalPlayer and enabled then
+                rejoin("local player removed")
+            end
+        end)
+        local TeleportService = game:GetService("TeleportService")
+        teleportFailConn = TeleportService.TeleportInitFailed:Connect(function(plr, _result, _msg, targetInstanceId)
+            if not enabled or plr ~= LocalPlayer or not rejoining then return end
+            if fallbackTried then return end
+            if targetInstanceId and pendingJobId and targetInstanceId ~= pendingJobId then return end
+            if pendingPlaceId ~= game.PlaceId then return end
+            fallbackTried = true
+            notify("Same-server slot gone, joining fresh...", "warn")
+            pcall(function() TeleportService:Teleport(pendingPlaceId, LocalPlayer) end)
+        end)
+        notify("On - rejoin after kicks", "success")
+        return true
+    end
+
+    return { Set = setEnabled, Get = function() return enabled end, Unload = function() setEnabled(false) end }
+end)()
+
+Controls.AutoRejoin = Tabs.Target:Toggle({
+    Title = "Auto Rejoin",
+    Value = false,
+    Callback = function(State)
+        if AutoRejoinCtl and AutoRejoinCtl.Set then AutoRejoinCtl.Set(State) end
+    end,
+})
 
 Tabs.Target:Section({ Title = "Fling Car" })
 
@@ -23756,7 +24227,7 @@ Controls.CarTornadoSpeed = Tabs.Vehicles:Slider({ Title = "Tornado Speed", Paren
 
 Controls.AutoPilot = Tabs.Vehicles:Toggle({ Title = "Auto Pilot", Value = false, Callback = function(State) AutoPilot.Set(State) end })
 
-Tabs.Vehicles:Section({ Title = "Vehicle Appearance & Audio" })
+Tabs.Vehicles:Section({ Title = "Vehicle Cosmetics & Audio" })
 
 Controls.VehicleRimColor = Tabs.Vehicles:Toggle({
     Title = "Rim Color",
@@ -23802,23 +24273,6 @@ Controls.VehicleSoundPreset = Tabs.Vehicles:Dropdown({
 
 end
 
-Tabs.Vehicles:Section({ Title = "Vehicle Shells" })
-Controls.YDVehicleShell = Tabs.Vehicles:Toggle({ Title = "Vehicle Appearance", Value = false, Callback = function() PortFire("vehicle_appearance") end })
-Controls.YDVehicleShellPick = Tabs.Vehicles:Dropdown({
-    Title = "Shell Model",
-    Parent = "Vehicle Appearance",
-    Values = { "Model 1", "Model 2", "Model 3", "Model 4", "Tesla Cybertruck", "Tesla Roadster", "BMW i8" },
-    Value = "Model 1",
-    Callback = function(Value)
-        local names = { "Model 1", "Model 2", "Model 3", "Model 4", "Tesla Cybertruck", "Tesla Roadster", "BMW i8" }
-        local index = table.find(names, Value)
-        local choice = PortPreset.choices["vehicle_model"]
-        if index and choice and choice.set then choice.set(index) end
-    end,
-})
-Controls.YDVehicleShellRim = Tabs.Vehicles:Toggle({ Title = "Rim Color", Value = false, Callback = function() PortFire("vehicle_rim_color") end })
-Controls.YDVehicleShellBody = Tabs.Vehicles:Toggle({ Title = "Vehicle Color", Value = false, Callback = function() PortFire("vehicle_body_color") end })
-
 Tabs.Vehicles:Section({ Title = "Vehicle Audio & Speed" })
 Controls.YDVehicleSound = Tabs.Vehicles:Toggle({ Title = "Custom Vehicle Sound", Value = false, Callback = function() PortFire("vehicle_sound") end })
 do
@@ -23843,26 +24297,36 @@ Controls.YDVehicleSpeed = Tabs.Vehicles:Toggle({ Title = "Vehicle Speed", Value 
 Settings.AdminValkyrie = (function()
     local Enabled = false
     local chatConn = nil
-    local screenGui, consoleLabel, inputBox = nil, nil, nil
+    local screenGui, consoleLabel, consoleScroll, inputBox = nil, nil, nil, nil
     local savedSubject = nil
 
     local HELP = {
         ";cmds - show this list",
-        ";kill <user> / ;unkill - target killer (Equipped/Any + anti-aimbot)",
-        ";loopkill <user> / ;unloopkill - keep killing until stopped",
-        ";view <user> / ;unview - spectate",
-        ";hvh <user> / ;unhvh - auto hvh",
-        ";fling <user> / ;unfling - fling car",
-        ";kick <user> / ;unkick - force kick",
-        ";arrest <user> / ;unarrest - go arrest (marked/criminal, Guards + cuffs)",
-        ";carshield ;carfly ;silentaim - toggles",
-        ";opguns / ;unopguns - max gun mods + all wallbangs",
-        ";speed ;jumppower ;gravity - toggles",
-        ";infjump ;noclip ;invisible ;autosprint - toggles",
-        ";criminal - become criminal",
-        ";spin - spinbot  |  ;punchman - strong punch",
-        ";get <weapon> - get a gun fast (ak47, remington, m9, m4, mp5, sniper, fal, revolver)",
-        ";ak47 ;remington ;m9 ;m4 ;mp5 ;sniper ;fal ;revolver - quick weapon get",
+        "",
+        "TARGET - pass a name to start, ;un<cmd> to stop",
+        ";kill <user> - kill target with killer weapon + anti-aimbot",
+        ";loopkill <user> - keep killing target until ;unloopkill",
+        ";view <user> - spectate through target's camera (;unview exits)",
+        ";hvh <user> - auto hvh: fight the target back (;unhvh stops)",
+        ";fling <user> - fling the target's car (;unfling stops)",
+        ";kick <user> - force kick target from server (;unkick stops)",
+        ";arrest <user> - auto arrest marked/criminals with cuffs (;unarrest stops)",
+        "",
+        "TOGGLES - same command flips it on/off again",
+        ";infjump - infinite jump       ;noclip - walk through walls",
+        ";invisible - turn invisible    ;autosprint - always sprint",
+        ";spin - spinbot                ;punchman - strong punch burst",
+        ";carshield - car shield        ;carfly - car fly",
+        ";silentaim - silent aim",
+        ";speed - walk speed boost      ;jumppower - jump boost",
+        ";gravity - low gravity         ;criminal - join criminal team",
+        "",
+        "GUNS",
+        ";opguns - max gun mods + every wallbang on (;unopguns turns all off)",
+        ";get <weapon> - grab a gun: ak47, remington, m9, m4, mp5, sniper, fal, revolver",
+        ";ak47 ;remington ;m9 ;m4 ;mp5 ;sniper ;fal ;revolver - quick grab that gun",
+        "",
+        "example: ;kill noob123    ;get ak47    ;speed    ;uncarshield",
     }
 
     local weaponAlias = {
@@ -23876,10 +24340,33 @@ Settings.AdminValkyrie = (function()
         revolver = "Revolver",
     }
 
+    local logLines = {}
+    local LOG_MAX = 80
+    local function renderLog()
+        if not consoleLabel then return end
+        consoleLabel.Text = table.concat(logLines, "\n")
+        if consoleScroll then
+            task.defer(function()
+                if not consoleScroll then return end
+                local canvas = consoleScroll.AbsoluteCanvasSize
+                local view = consoleScroll.AbsoluteWindowSize
+                consoleScroll.CanvasPosition = Vector2.new(0, math.max(0, canvas.Y - view.Y))
+            end)
+        end
+    end
     local function log(msg)
         msg = tostring(msg)
-        if consoleLabel then consoleLabel.Text = msg end
-        if #msg < 90 then
+        local stamp = os.date("%H:%M:%S")
+        for line in (msg .. "\n"):gmatch("([^\n]*)\n") do
+            if line == "" then
+                logLines[#logLines + 1] = ""
+            else
+                logLines[#logLines + 1] = "[" .. stamp .. "] " .. line
+            end
+            if #logLines > LOG_MAX then table.remove(logLines, 1) end
+        end
+        renderLog()
+        if #msg < 90 and not msg:find("\n", 1, true) then
             pcall(function() UI:Notify({ Title = "Admin Valkyrie", Content = msg, Duration = 3 }) end)
         end
     end
@@ -24216,21 +24703,42 @@ Settings.AdminValkyrie = (function()
         screenGui.DisplayOrder = 120
         screenGui.Parent = playerGui
 
+        consoleScroll = Instance.new("ScrollingFrame")
+        consoleScroll.Name = "AdminConsoleScroll"
+        consoleScroll.AnchorPoint = Vector2.new(0, 1)
+        consoleScroll.Position = UDim2.new(0, 10, 1, -46)
+        consoleScroll.Size = UDim2.fromOffset(430, 148)
+        consoleScroll.BackgroundColor3 = Color3.fromRGB(12, 10, 18)
+        consoleScroll.BackgroundTransparency = 0.25
+        consoleScroll.BorderSizePixel = 0
+        consoleScroll.ScrollBarThickness = 4
+        consoleScroll.ScrollBarImageColor3 = Color3.fromRGB(1, 244, 253)
+        consoleScroll.ScrollingDirection = Enum.ScrollingDirection.Y
+        consoleScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+        consoleScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+        consoleScroll.Parent = screenGui
+
+        local consolePad = Instance.new("UIPadding")
+        consolePad.PaddingTop = UDim.new(0, 4)
+        consolePad.PaddingLeft = UDim.new(0, 6)
+        consolePad.PaddingRight = UDim.new(0, 8)
+        consolePad.PaddingBottom = UDim.new(0, 4)
+        consolePad.Parent = consoleScroll
+
         consoleLabel = Instance.new("TextLabel")
         consoleLabel.Name = "AdminConsole"
-        consoleLabel.AnchorPoint = Vector2.new(0, 1)
-        consoleLabel.Position = UDim2.new(0, 10, 1, -46)
-        consoleLabel.Size = UDim2.fromOffset(430, 148)
-        consoleLabel.BackgroundColor3 = Color3.fromRGB(12, 10, 18)
-        consoleLabel.BackgroundTransparency = 0.25
+        consoleLabel.Size = UDim2.new(1, -4, 0, 0)
+        consoleLabel.AutomaticSize = Enum.AutomaticSize.Y
+        consoleLabel.BackgroundTransparency = 1
         consoleLabel.TextColor3 = Color3.fromRGB(180, 255, 200)
         consoleLabel.Font = Enum.Font.Code
         consoleLabel.TextSize = 12
         consoleLabel.TextXAlignment = Enum.TextXAlignment.Left
         consoleLabel.TextYAlignment = Enum.TextYAlignment.Top
         consoleLabel.TextWrapped = true
-        consoleLabel.Text = "Admin Valkyrie ready - type ;cmds for the command list"
-        consoleLabel.Parent = screenGui
+        consoleLabel.Text = ""
+        consoleLabel.Parent = consoleScroll
+        renderLog()
 
         inputBox = Instance.new("TextBox")
         inputBox.Name = "AdminCmdBar"
@@ -24263,7 +24771,7 @@ Settings.AdminValkyrie = (function()
             if chatConn then pcall(function() chatConn:Disconnect() end) chatConn = nil end
             stopView()
             if screenGui then pcall(function() screenGui:Destroy() end) end
-            screenGui, consoleLabel, inputBox = nil, nil, nil
+            screenGui, consoleLabel, consoleScroll, inputBox = nil, nil, nil, nil
             return false
         end
         buildGui()
