@@ -1515,6 +1515,7 @@ do
 	local kickSelfSitAllowed = false
 	local kickGraceUntil = 0
 	local kickLastTriggerAt = 0
+	local kickUnsitStreak = 0
 	local kickOnStop = nil
 
 	local function kick_clearConns()
@@ -2039,6 +2040,13 @@ do
 			if not kickSelfSitAllowed and os.clock() >= kickGraceUntil then
 				kick_unsit(humanoid, true)
 				task.wait(0.1)
+				if humanoid.Parent and not humanoid.Sit and humanoid.SeatPart == nil then
+					kickUnsitStreak = 0
+				else
+					-- unsit failed: back off instead of jump-spamming every tick
+					kickUnsitStreak = kickUnsitStreak + 1
+					task.wait(math.min(kickUnsitStreak * 0.4, 2))
+				end
 			else
 				task.wait(0.15)
 				return
@@ -2107,6 +2115,7 @@ do
 		kick_stop_session()
 
 		kickRunning = true
+		kickUnsitStreak = 0
 		kickTargetPlayer = targetPlayer
 		kickTargetName = targetPlayer.Name
 		kickOnStop = onStop
@@ -2181,7 +2190,7 @@ do
 				kick_seat_step(targetPlayer, function()
 					return kickRunning and token == kickToken and targetPlayer.Parent == Players
 				end)
-				RunService.RenderStepped:Wait()
+				task.wait(0.4)
 			end
 			if token == kickToken and kickRunning then
 				finishKick()
