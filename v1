@@ -17828,17 +17828,17 @@ do
         local protectHealthConnections = {}
         local protectCharacterConnections = {}
 
-        local function eligibleProtectAttacker(candidate)
+        local function eligibleProtectAttacker(candidate, ignoreTeam)
             return candidate and candidate.Parent == Players
                 and candidate ~= player
                 and candidate ~= selectedController
                 and candidate ~= protectedPlayer
                 and candidate ~= botLeader
                 and not isBotListener(candidate)
-                and not sameNonNeutralTeam(candidate, player)
+                and (ignoreTeam or not sameNonNeutralTeam(candidate, player))
         end
 
-        local function nearestProtectAttacker(victim)
+        local function nearestProtectAttacker(victim, ignoreTeam, radius)
             local victimCharacter = victim and victim.Character
             local victimRoot = victimCharacter and (
                 victimCharacter:FindFirstChild("HumanoidRootPart")
@@ -17847,10 +17847,10 @@ do
             )
             if not victimRoot then return nil end
 
-            local nearest, nearestDistance = nil, PROTECT_FALLBACK_ATTACK_RADIUS
+            local nearest, nearestDistance = nil, radius or PROTECT_FALLBACK_ATTACK_RADIUS
             for _, candidate in ipairs(Players:GetPlayers()) do
-                if candidate ~= victim and eligibleProtectAttacker(candidate)
-                    and not sameNonNeutralTeam(candidate, victim) then
+                if candidate ~= victim and eligibleProtectAttacker(candidate, ignoreTeam)
+                    and (ignoreTeam or not sameNonNeutralTeam(candidate, victim)) then
                     local character = candidate.Character
                     local targetHumanoid = character and character:FindFirstChildOfClass("Humanoid")
                     local targetRoot = character and character:FindFirstChild("HumanoidRootPart")
@@ -18178,7 +18178,7 @@ do
         botHelp.TextYAlignment = Enum.TextYAlignment.Top
         botHelp.TextXAlignment = Enum.TextXAlignment.Left
         botHelp.TextColor3 = Color3.fromRGB(170, 225, 230)
-        botHelp.Text = "BOT COMMANDS (type in Roblox chat):\n.give username perms  - owner grants access\n.remove username perms  - owner revokes access\n.bots username1,username2,...  - register bot accounts as allies (.bots clear resets)\n.autoarrest  - toggle original Arrest Aura on all bots\n.check perms  - show permitted players\n.protect / .protect username  - orbit and retaliate when nearby players take damage\n.kill username  - repeat attack\n.loopkill username  - keep attacking through respawns until .stop\n.orbit  - circle the controller\n.orbit username  - circle that player\n.bring  - teleport bots to controller\n.stage  - teleport bots to stage coordinates\n.follow  - follow controller\n.follow username  - follow that player\n.kick / .forcekick username  - one bot force kicks that user\n.fling username  - one bot fling cars that user until .stop\n.dance  - dance\n.form1  - two rows behind current target\n.form2  - wide line at current target\n.formc  - six-position U formation\n.stop  - stop all bot actions in place"
+        botHelp.Text = "BOT COMMANDS (type in Roblox chat):\n.give username perms  - owner grants access\n.remove username perms  - owner revokes access\n.bots username1,username2,...  - register bot accounts as allies (.bots clear resets)\n.autoarrest  - toggle original Arrest Aura on all bots\n.check perms  - show permitted players\n.protect / .protect username  - orbit and retaliate when nearby players take damage\n.kill username  - repeat attack\n.loopkill username  - keep attacking through respawns until .stop\n.orbit  - circle the controller\n.orbit username  - circle that player\n.bring  - teleport bots to controller\n.stage  - teleport bots to stage coordinates\n.follow  - follow controller\n.follow username  - follow that player\n.kick / .forcekick username  - one bot force kicks that user\n.fling username  - one bot fling cars that user until .stop\n.revenge username  - defend that player (repeat or comma = add more)\n.revengebot  - toggle auto-revenge for crew + you (arrest/tase/punch/shot/kill)\n.unrevenge [username]  - stop defending (no arg = clear)\n.unrevengebot  - auto-revenge off\n.dance  - dance\n.form1  - two rows behind current target\n.form2  - wide line at current target\n.formc  - six-position U formation\n.stop  - stop all bot actions in place"
         botHelp.ZIndex = 73
 
         local botLanguages = {"English", "Español", "Français", "日本語", "中文（简体）", "Deutsch"}
@@ -18219,6 +18219,10 @@ do
             {".follow username", "follow that player", "seguir a ese jugador", "suivre ce joueur", "そのプレイヤーについていく", "跟随该玩家", "Diesem Spieler folgen"},
             {".kick / .forcekick username", "one bot force kicks that user", "un solo bot expulsa a ese jugador", "un bot expulse de force ce joueur", "1人のbotがそのプレイヤーを強制キック", "一个机器人强制踢出该玩家", "ein Bot kickt diesen Spieler gewaltsam"},
             {".fling username", "one bot fling cars that user until .stop", "un solo bot lanza coches a ese jugador hasta .stop", "un bot lance des voitures sur ce joueur jusqu'à .stop", "1人のbotがそのプレイヤーに車を衝突（.stopまで）", "一个机器人用车撞击该玩家直到 .stop", "ein Bot wirft Autos auf diesen Spieler bis .stop"},
+            {".revenge [users]", "defend these players (comma = many, no arg = list)", "defender a estos jugadores (coma = varios, sin arg = lista)", "défendre ces joueurs (virgule = plusieurs, sans arg = liste)", "これらのプレイヤーを守る（カンマで複数、引数なしで一覧）", "保护这些玩家（逗号=多个，无参数=列表）", "diese Spieler verteidigen (Komma = mehrere, ohne Arg = Liste)"},
+            {".revengebot", "toggle auto-revenge for crew + you (arrest/tase/punch/shot/kill)", "alternar venganza automática para el equipo y tú (arresto/puño/disparo/muerte)", "basculer la revanche auto pour l'équipe et vous (arrestation/taser/poing/tir/mort)", "クルー+自分への自動リベンジ切替（逮捕/テーザー/パンチ/射撃/殺害）", "切换小队+你的自动复仇（逮捕/电击/拳击/枪击/击杀）", "Auto-Rache für Crew + dich (Verhaftung/Taser/Schlag/Schuss/Tod) umschalten"},
+            {".unrevenge [users]", "stop defending these players (no arg = clear list)", "dejar de defender a estos jugadores (sin arg = vaciar lista)", "cesser de défendre ces joueurs (sans arg = vider la liste)", "これらのプレイヤーの守護を解除（引数なしで全解除）", "停止保护这些玩家（无参数=清空列表）", "diese Spieler nicht mehr verteidigen (ohne Arg = Liste leeren)"},
+            {".unrevengebot", "auto-revenge off", "venganza automática apagada", "revanche auto désactivée", "自動リベンジOFF", "关闭自动复仇", "Auto-Rache aus"},
             {".dance", "dance", "bailar", "danser", "ダンス", "跳舞", "Tanzen"},
             {".form1", "two rows behind current target", "dos filas detrás del objetivo", "deux rangées derrière la cible", "対象の後ろに2列", "在目标后方排两列", "Zwei Reihen hinter dem Ziel"},
             {".form2", "wide line at current target", "fila ancha junto al objetivo", "ligne large près de la cible", "対象のそばに横一列", "在目标附近排宽横队", "Breite Reihe am Ziel"},
@@ -18330,6 +18334,319 @@ do
             end
             return found
         end
+        local function isShotTracerPart(part)
+            if not part:IsA("BasePart") then return false end
+            local ln = part.Name:lower()
+            if ln:find("flash") or ln:find("muzzle") or ln:find("shell") or ln:find("smoke") then return false end
+            if ln:find("bullet") or ln:find("tracer") or ln:find("ray") or ln:find("laser")
+                or ln:find("projectile") or ln:find("pellet") or ln:find("shot") then return true end
+            local minD = math.min(part.Size.X, part.Size.Y, part.Size.Z)
+            return part.Material == Enum.Material.Neon and minD <= 1 and not part.CanCollide
+        end
+        local creatorMarks = {}
+        local shotMarks = {}
+        local function markShot(part)
+            local okA = pcall(function() return part.Position end)
+            if not okA then return end
+            local entry = { a = part.Position, b = part.Position, t = os.clock() }
+            table.insert(shotMarks, entry)
+            if #shotMarks > 24 then table.remove(shotMarks, 1) end
+            task.delay(0.05, function()
+                if part.Parent then pcall(function() entry.b = part.Position end) end
+            end)
+            task.delay(2, function()
+                local idx = table.find(shotMarks, entry)
+                if idx then table.remove(shotMarks, idx) end
+            end)
+        end
+        local function resolveRevengeAttacker(victim, victimHumanoid)
+            local mark = creatorMarks[victim]
+            if mark and os.clock() - mark.t <= 4 and eligibleProtectAttacker(mark.attacker, true) then
+                return mark.attacker
+            end
+            local sources = {}
+            if victimHumanoid then table.insert(sources, victimHumanoid) end
+            if victim and victim.Character then table.insert(sources, victim.Character) end
+            for _, source in ipairs(sources) do
+                local tag = source:FindFirstChild("creator") or source:FindFirstChild("Creator")
+                if tag and tag:IsA("ObjectValue") then
+                    local value = tag.Value
+                    local attacker = value and value:IsA("Player") and value
+                        or (value and value:IsA("Model") and Players:GetPlayerFromCharacter(value))
+                    if eligibleProtectAttacker(attacker, true) then return attacker end
+                end
+            end
+            local victimRoot = victim and victim.Character and (
+                victim.Character:FindFirstChild("HumanoidRootPart")
+                or victim.Character:FindFirstChild("Torso")
+                or victim.Character:FindFirstChild("UpperTorso")
+            )
+            if victimRoot then
+                for i = #shotMarks, 1, -1 do
+                    local m = shotMarks[i]
+                    if os.clock() - m.t > 2 then break end
+                    local dA = (m.a - victimRoot.Position).Magnitude
+                    local dB = (m.b - victimRoot.Position).Magnitude
+                    if dA <= 15 or dB <= 15 then
+                        local fromPos = dA <= 15 and m.b or m.a
+                        local best, bestDist = nil, 30
+                        for _, candidate in ipairs(Players:GetPlayers()) do
+                            if candidate ~= victim and eligibleProtectAttacker(candidate, true) then
+                                local cRoot = candidate.Character and candidate.Character:FindFirstChild("HumanoidRootPart")
+                                if cRoot then
+                                    local distance = (cRoot.Position - fromPos).Magnitude
+                                    if distance < bestDist then
+                                        best, bestDist = candidate, distance
+                                    end
+                                end
+                            end
+                        end
+                        if best then return best end
+                    end
+                end
+                local gunner, gunnerDist = nil, 120
+                for _, candidate in ipairs(Players:GetPlayers()) do
+                    if candidate ~= victim and eligibleProtectAttacker(candidate, true) then
+                        local character = candidate.Character
+                        local targetHumanoid = character and character:FindFirstChildOfClass("Humanoid")
+                        local targetRoot = character and character:FindFirstChild("HumanoidRootPart")
+                        if targetHumanoid and targetHumanoid.Health > 0 and targetRoot then
+                            local heldGun = false
+                            for _, tool in ipairs(character:GetChildren()) do
+                                if tool:IsA("Tool") and isGun(tool) then
+                                    heldGun = true
+                                    break
+                                end
+                            end
+                            if heldGun then
+                                local distance = (targetRoot.Position - victimRoot.Position).Magnitude
+                                if distance < gunnerDist then
+                                    gunner, gunnerDist = candidate, distance
+                                end
+                            end
+                        end
+                    end
+                end
+                if gunner then return gunner end
+            end
+            return nearestProtectAttacker(victim, true, 15)
+        end
+        local function findTaserAttacker(victim)
+            local victimCharacter = victim and victim.Character
+            local victimRoot = victimCharacter and (
+                victimCharacter:FindFirstChild("HumanoidRootPart")
+                or victimCharacter:FindFirstChild("Torso")
+                or victimCharacter:FindFirstChild("UpperTorso")
+            )
+            if not victimRoot then return nil end
+            local holder, holderDistance = nil, 120
+            local nearest, nearestDistance = nil, 60
+            for _, candidate in ipairs(Players:GetPlayers()) do
+                if candidate ~= victim and eligibleProtectAttacker(candidate, true) then
+                    local character = candidate.Character
+                    local targetHumanoid = character and character:FindFirstChildOfClass("Humanoid")
+                    local targetRoot = character and (
+                        character:FindFirstChild("HumanoidRootPart")
+                        or character:FindFirstChild("Torso")
+                        or character:FindFirstChild("UpperTorso")
+                    )
+                    if targetHumanoid and targetHumanoid.Health > 0 and targetRoot then
+                        local distance = (targetRoot.Position - victimRoot.Position).Magnitude
+                        if distance < nearestDistance then
+                            nearest, nearestDistance = candidate, distance
+                        end
+                        if distance < holderDistance then
+                            local holdsTaser = false
+                            if character then
+                                for _, tool in ipairs(character:GetChildren()) do
+                                    if tool:IsA("Tool") and tool.Name:lower():find("tase", 1, true) then
+                                        holdsTaser = true
+                                        break
+                                    end
+                                end
+                            end
+                            if not holdsTaser then
+                                local backpack = candidate:FindFirstChildOfClass("Backpack")
+                                if backpack then
+                                    for _, tool in ipairs(backpack:GetChildren()) do
+                                        if tool:IsA("Tool") and tool.Name:lower():find("tase", 1, true) then
+                                            holdsTaser = true
+                                            break
+                                        end
+                                    end
+                                end
+                            end
+                            if holdsTaser then
+                                holder, holderDistance = candidate, distance
+                            end
+                        end
+                    end
+                end
+            end
+            return holder or nearest
+        end
+        local botRevenge = { conns = {}, token = nil, auto = false, manual = {} }
+        local function stopRevenge()
+            for _, conn in ipairs(botRevenge.conns) do
+                pcall(function() conn:Disconnect() end)
+            end
+            botRevenge.conns = {}
+            botRevenge.token = nil
+        end
+        local function bindRevenge(victims)
+            stopRevenge()
+            if type(victims) ~= "table" then victims = { victims } end
+            local seen, list = {}, {}
+            for _, v in ipairs(victims) do
+                if v and v.Parent == Players and not seen[v.UserId] then
+                    seen[v.UserId] = true
+                    table.insert(list, v)
+                end
+            end
+            if #list == 0 then return end
+            local token = {}
+            botRevenge.token = token
+            local function fireAtDoer(victimHumanoid, victim, extraAttacker, isTase)
+                local attacker = nil
+                if extraAttacker and eligibleProtectAttacker(extraAttacker, true) then
+                    attacker = extraAttacker
+                elseif isTase then
+                    attacker = findTaserAttacker(victim)
+                end
+                if not attacker then
+                    attacker = resolveRevengeAttacker(victim, victimHumanoid)
+                end
+                if attacker and eligibleProtectAttacker(attacker, true) then
+                    botAttackTarget = attacker
+                    return
+                end
+                task.defer(function()
+                    if botRevenge.token ~= token then return end
+                    local late = nil
+                    if victimHumanoid then
+                        local tag = victimHumanoid:FindFirstChild("creator") or victimHumanoid:FindFirstChild("Creator")
+                        if not tag and victim and victim.Character then
+                            tag = victim.Character:FindFirstChild("creator") or victim.Character:FindFirstChild("Creator")
+                        end
+                        local value = tag and tag:IsA("ObjectValue") and tag.Value
+                        late = value and value:IsA("Player") and value
+                            or (value and value:IsA("Model") and Players:GetPlayerFromCharacter(value))
+                    end
+                    if late and eligibleProtectAttacker(late, true) then
+                        botAttackTarget = late
+                    end
+                end)
+            end
+            pcall(function()
+                local gunRemotes = ReplicatedStorage:FindFirstChild("GunRemotes")
+                local playerTased = gunRemotes and gunRemotes:FindFirstChild("PlayerTased")
+                if playerTased and playerTased:IsA("RemoteEvent") then
+                    table.insert(botRevenge.conns, playerTased.OnClientEvent:Connect(function(...)
+                        if botRevenge.token ~= token then return end
+                        local by = nil
+                        for i = 1, select("#", ...) do
+                            local arg = select(i, ...)
+                            if typeof(arg) == "Instance" and arg:IsA("Player") then
+                                by = arg
+                                break
+                            end
+                        end
+                        local myHumanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+                        fireAtDoer(myHumanoid, player, by, true)
+                    end))
+                end
+            end)
+            local function hook(victim, character)
+                local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+                if not humanoid then return end
+                local previous = humanoid.Health
+                table.insert(botRevenge.conns, humanoid.HealthChanged:Connect(function(newHealth)
+                    if botRevenge.token ~= token then return end
+                    if newHealth < previous then
+                        fireAtDoer(humanoid, victim)
+                    end
+                    previous = newHealth
+                end))
+                table.insert(botRevenge.conns, character:GetAttributeChangedSignal("Arrested"):Connect(function()
+                    if botRevenge.token ~= token then return end
+                    if character:GetAttribute("Arrested") == true then
+                        fireAtDoer(humanoid, victim)
+                    end
+                end))
+                table.insert(botRevenge.conns, humanoid.AnimationPlayed:Connect(function(track)
+                    if botRevenge.token ~= token then return end
+                    local anim = track and track.Animation
+                    local animId = anim and anim.AnimationId or ""
+                    if animId ~= "" and (animId:find("279227693", 1, true) or animId:find("279229192", 1, true)) then
+                        fireAtDoer(humanoid, victim, nil, true)
+                    end
+                end))
+                local function detectTaseStun()
+                    if botRevenge.token ~= token then return end
+                    if humanoid.Health > 0 and humanoid.WalkSpeed == 0 and humanoid.JumpHeight == 0 then
+                        fireAtDoer(humanoid, victim, nil, true)
+                    end
+                end
+                table.insert(botRevenge.conns, humanoid:GetPropertyChangedSignal("WalkSpeed"):Connect(detectTaseStun))
+                table.insert(botRevenge.conns, humanoid:GetPropertyChangedSignal("JumpHeight"):Connect(detectTaseStun))
+                local function noteCreatorMark(child)
+                    if botRevenge.token ~= token then return end
+                    if child:IsA("ObjectValue") and (child.Name == "creator" or child.Name == "Creator") then
+                        local value = child.Value
+                        local attacker = value and value:IsA("Player") and value
+                            or (value and value:IsA("Model") and Players:GetPlayerFromCharacter(value))
+                        if attacker and attacker ~= victim then
+                            creatorMarks[victim] = { attacker = attacker, t = os.clock() }
+                        end
+                    end
+                end
+                table.insert(botRevenge.conns, humanoid.ChildAdded:Connect(noteCreatorMark))
+                table.insert(botRevenge.conns, character.ChildAdded:Connect(noteCreatorMark))
+                for _, child in ipairs(humanoid:GetChildren()) do noteCreatorMark(child) end
+            end
+            pcall(function()
+                table.insert(botRevenge.conns, workspace.DescendantAdded:Connect(function(d)
+                    if isShotTracerPart(d) then markShot(d) end
+                end))
+            end)
+            for _, victim in ipairs(list) do
+                hook(victim, victim.Character)
+                table.insert(botRevenge.conns, victim.CharacterAdded:Connect(function(character)
+                    task.spawn(function()
+                        character:WaitForChild("Humanoid", 5)
+                        if botRevenge.token == token then hook(victim, character) end
+                    end)
+                end))
+                table.insert(botRevenge.conns, victim:GetAttributeChangedSignal("Arrested"):Connect(function()
+                    if botRevenge.token == token and victim:GetAttribute("Arrested") == true then
+                        local humanoid = victim.Character and victim.Character:FindFirstChildOfClass("Humanoid")
+                        fireAtDoer(humanoid, victim)
+                    end
+                end))
+            end
+        end
+        local function applyRevenge()
+            local victims, seen = {}, {}
+            local function add(candidate)
+                if candidate and candidate.Parent == Players and not seen[candidate.UserId] then
+                    seen[candidate.UserId] = true
+                    table.insert(victims, candidate)
+                end
+            end
+            if botRevenge.auto then
+                add(selectedController)
+                add(player)
+                for _, candidate in ipairs(Players:GetPlayers()) do
+                    if candidate ~= player and listenerRoster[candidate.UserId] then add(candidate) end
+                end
+            end
+            for _, candidate in pairs(botRevenge.manual) do add(candidate) end
+            if #victims > 0 then
+                bindRevenge(victims)
+            else
+                stopRevenge()
+            end
+        end
         local function botIsCriminalShielded()
             local char = player.Character
             if not char or not player.Team or not player.Team.Name:lower():find("crim") then return false end
@@ -18359,6 +18676,9 @@ do
             local humanoid = char and char:FindFirstChildOfClass("Humanoid")
             if command == "stop" then
                 stopBotKickSession()
+                botRevenge.auto = false
+                table.clear(botRevenge.manual)
+                stopRevenge()
 
                 protectedPlayer, botLeader, botFollowing = nil, nil, false
                 botAttackTarget, autoDefend, botOrbit = nil, false, false
@@ -18579,13 +18899,56 @@ do
             elseif command == "fling" then
                 local target = findCommandPlayer(argument)
                 if target and target ~= player and target ~= selectedController and not isBotListener(target) and isElectedBot() then
-                    if Settings.ForceKick and Settings.ForceKick.StartFling then
-                        Settings.ForceKick.StartFling(target)
-                    elseif VehicleFling then
+                    if VehicleFling then
                         pcall(VehicleFling.SetTarget, target.Name)
                         pcall(VehicleFling.Set, true)
+                    elseif Settings.ForceKick and Settings.ForceKick.StartFling then
+                        Settings.ForceKick.StartFling(target)
                     end
                 end
+            elseif command == "revenge" then
+                if argument == "" then
+                    local names = {}
+                    for _, p in pairs(botRevenge.manual) do table.insert(names, p.Name) end
+                    table.sort(names)
+                    notify("Revenge", "Defending: " .. (#names > 0 and table.concat(names, ", ") or "none")
+                        .. " | auto: " .. (botRevenge.auto and "ON" or "OFF"), 4)
+                else
+                    local added = false
+                    for name in argument:gmatch("[^,;%s]+") do
+                        local target = findCommandPlayer(name)
+                        if target and target ~= player then
+                            botRevenge.manual[target.UserId] = target
+                            added = true
+                        end
+                    end
+                    if added then
+                        applyRevenge()
+                        local names = {}
+                        for _, p in pairs(botRevenge.manual) do table.insert(names, p.Name) end
+                        table.sort(names)
+                        notify("Revenge", "Defending: " .. table.concat(names, ", "), 3)
+                    else
+                        notify("Revenge", "Player not found", 3)
+                    end
+                end
+            elseif command == "revengebot" then
+                botRevenge.auto = not botRevenge.auto
+                applyRevenge()
+                notify("Revenge", "Auto revenge " .. (botRevenge.auto and "ON (crew + you)" or "OFF"), 3)
+            elseif command == "unrevenge" then
+                if argument ~= "" then
+                    for name in argument:gmatch("[^,;%s]+") do
+                        local target = findCommandPlayer(name)
+                        if target then botRevenge.manual[target.UserId] = nil end
+                    end
+                else
+                    table.clear(botRevenge.manual)
+                end
+                applyRevenge()
+            elseif command == "unrevengebot" then
+                botRevenge.auto = false
+                applyRevenge()
             elseif command == "form1" then
 
                 formationIndex, formationSpacing = 1, 4
@@ -18724,7 +19087,7 @@ do
 
                 return
             end
-            local command, argument = message.Text:match("^%.([%a%d]+)%s*([%w_@]*)%s*$")
+            local command, argument = message.Text:match("^%.([%a%d]+)%s*([%w_@.,]*)%s*$")
             if command then performBotCommand(command:lower(), argument or "", sender) end
         end)
         ydConnect(Players.PlayerRemoving, function(other)
@@ -18750,10 +19113,11 @@ do
             local root = char and char:FindFirstChild("HumanoidRootPart")
             local humanoid = char and char:FindFirstChildOfClass("Humanoid")
             if not root or not humanoid or humanoid.Health <= 0 then return end
-            if botIsCriminalShielded() or (Settings.ForceKick and Settings.ForceKick.IsRunning and Settings.ForceKick.IsRunning()) then return end
+            if botIsCriminalShielded() or (Settings.ForceKick and Settings.ForceKick.IsRunning and Settings.ForceKick.IsRunning())
+                or (VehicleFling and VehicleFling.Get and VehicleFling.Get() and VehicleFling.GetTarget()) then return end
             if autoDefend and protectedPlayer and protectedPlayer.Parent == Players then
 
-                if protectRetaliateUntil <= os.clock() then
+                if protectRetaliateUntil <= os.clock() and not botRevenge.token then
                     botAttackTarget = nil
                 end
             end
