@@ -1910,18 +1910,19 @@ end
 -- workspace.Prison_ITEMS.giver[<gun>] model. Once the tool lands in the Backpack the
 -- character is restored. Every weapon grab (Get Guns, Auto Guns, ;get, respawn grab,
 -- bot MP5) goes through this single function.
-local acquireGun
+local acquireGun, grabGunsBatch
 do
-    -- get-script.lua "Get Guns" donor method (verified spots only).
-    -- One-frame flash: the character is written to the gun's hidden spot, the
-    -- GiverPressed remote is fired with the matching workspace.Prison_ITEMS.giver[<gun>]
-    -- model, and the position is restored on the next frame. No holding, no render lock.
-    -- The tool is then checked in the Backpack; the flash is repeated if it did not land.
-    local GIVER_SPOTS = {
-        ["Remington 870"] = Vector3.new(820.2986, 97.850006, 2229.3962),
-        ["MP5"]           = Vector3.new(813.69867, 97.850006, 2229.3962),
-        ["AK-47"]         = Vector3.new(-931.79285, 91.27831, 2039.2555),
+    -- get-script.lua "Get Guns" method (the one that works there).
+    -- For each gun, every frame the character is written to the gun's pickup spot and
+    -- ReplicatedStorage.Remotes.GiverPressed is fired with that gun's TouchGiver part.
+    -- The loop ends the moment the tool shows up (Backpack / Character ChildAdded),
+    -- the character goes straight back to where it was, and the next gun starts.
+    local GUN_SPOT = {
+        ["Remington 870"] = CFrame.new(820.298583984375, 87.850006103515625, 2229.396240234375),
+        ["MP5"]           = CFrame.new(813.69866943359375, 87.850006103515625, 2229.396240234375),
+        ["AK-47"]         = CFrame.new(-931.7928466796875, 81.278312683105469, 2039.2554931640625),
     }
+    local busy = false
 
     local function giverRemote()
         local remotes = ReplicatedStorage:FindFirstChild("Remotes")
@@ -1931,89 +1932,113 @@ do
         return nil
     end
 
-    local function giverModelFor(weaponName)
-        local items = Workspace:FindFirstChild("Prison_ITEMS")
-        local givers = items and items:FindFirstChild("giver")
-        local exact = givers and givers:FindFirstChild(weaponName)
-        if exact then return exact end
-        return getGunGiverModel(weaponName)
-    end
-
-    local function spotFor(weaponName, giver)
-        local pos = GIVER_SPOTS[weaponName]
-        if not pos then
-            local ok, cf = pcall(function() return giver:GetPivot() end)
-            if ok and cf then
-                pos = cf.Position
-            else
-                local part = giver:FindFirstChildWhichIsA("BasePart", true)
-                pos = part and part.Position or Vector3.zero
+    local function touchGiverFor(name)
+        local list
+        local ok, q = pcall(function() return workspace:QueryDescendants("#TouchGiver") end)
+        if ok and type(q) == "table" then
+            list = q
+        else
+            list = {}
+            for _, d in ipairs(workspace:GetDescendants()) do
+                if d.Name == "TouchGiver" then table.insert(list, d) end
             end
         end
-        return CFrame.new(pos.X, pos.Y - 10, pos.Z)
+        for _, d in ipairs(list) do
+            if d:GetAttribute("ToolName") == name then return d end
+        end
+        local lname = name:lower()
+        for _, d in ipairs(list) do
+            local a = d.Parent
+            while a and a ~= workspace do
+                if tostring(a.Name):lower() == lname then return d end
+                a = a.Parent
+            end
+        end
+        return nil
+    end
+
+    grabGunsBatch = function(names)
+        if busy or type(names) ~= "table" then return 0 end
+        local char, hum, root = getCharacter()
+        if not char or not root or not hum or hum.Health <= 0 then return 0 end
+        if hasShield(char, false) then
+            notify("Get Weapons", "You can't teleport with a shield", 3)
+            return 0
+        end
+        local remote = giverRemote()
+        if not remote then
+            notify("Get Weapons", "GiverPressed remote not found", 3)
+            return 0
+        end
+
+        busy = true
+        local savedCF = root.CFrame
+        local got = 0
+        local ok, err = pcall(function()
+            for _, name in ipairs(names) do
+                if type(name) == "string" and name ~= "" then
+                    local c, h, r = getCharacter()
+                    if not (c == char and h and r and h.Health > 0) then break end
+
+                    if playerHasGun(name) then
+                        got += 1
+                    else
+                        local spot = GUN_SPOT[name]
+                        local giverPart = touchGiverFor(name)
+                        if not spot or not giverPart then
+                            notify("Get Weapons", "No pickup for " .. name, 3)
+                        else
+                            local found = false
+                            local conns = {}
+                            local function onAdded(child)
+                                if child.Name == name then found = true end
+                            end
+                            local bp = LocalPlayer:FindFirstChildOfClass("Backpack")
+                            if bp then table.insert(conns, bp.ChildAdded:Connect(onAdded)) end
+                            table.insert(conns, char.ChildAdded:Connect(onAdded))
+
+                            local hb = RunService.Heartbeat:Connect(function()
+                                if found then return end
+                                local cc, hh, rr = getCharacter()
+                                if not (cc == char and hh and rr and hh.Health > 0) then return end
+                                rr.CFrame = spot
+                                rr.AssemblyLinearVelocity = Vector3.zero
+                                rr.AssemblyAngularVelocity = Vector3.zero
+                                pcall(function() remote:FireServer(giverPart) end)
+                            end)
+
+                            local deadline = os.clock() + 3
+                            while not found and os.clock() < deadline do
+                                RunService.Heartbeat:Wait()
+                            end
+                            hb:Disconnect()
+                            for _, cn in ipairs(conns) do cn:Disconnect() end
+
+                            local cNow, _, rNow = getCharacter()
+                            if cNow == char and rNow then
+                                rNow.CFrame = savedCF
+                                resetVel(rNow)
+                            end
+
+                            if found or playerHasGun(name) then
+                                got += 1
+                                notify("Get Weapons", "Got " .. name, 2)
+                            else
+                                notify("Get Weapons", "Failed to get " .. name, 3)
+                            end
+                        end
+                    end
+                end
+            end
+        end)
+        busy = false
+        if not ok then warn("[grabGuns] " .. tostring(err)) end
+        return got
     end
 
     acquireGun = function(weaponName)
-        if gettingWeapon then return false end
         if type(weaponName) ~= "string" or weaponName == "" then return false end
-        local char, hum, root = getCharacter()
-        if not char or not root or not hum then return false end
-        if playerHasGun(weaponName) then return true end
-        if hasShield(char, false) then
-            notify("Get Weapons", "You can't teleport with a shield", 3)
-            return false
-        end
-
-        local remote = giverRemote()
-        local giver = giverModelFor(weaponName)
-        if not remote or not giver then
-            notify("Get Weapons", (remote and ("Giver for " .. weaponName) or "GiverPressed remote") .. " not found", 3)
-            return false
-        end
-        local spot = spotFor(weaponName, giver)
-
-        gettingWeapon = true
-        local savedCF = root.CFrame
-        local obtained = false
-        local ok, err = pcall(function()
-            for _ = 1, 3 do
-                local c, h, r = getCharacter()
-                if not (c == char and h and r and h.Health > 0) then break end
-
-                -- frame 1: at the spot, fire the pickup
-                r.CFrame = spot
-                r.AssemblyLinearVelocity = Vector3.zero
-                r.AssemblyAngularVelocity = Vector3.zero
-                pcall(function() remote:FireServer(giver) end)
-                RunService.Heartbeat:Wait()
-
-                -- frame 2: back to where the player was
-                local c2, _, r2 = getCharacter()
-                if r2 and c2 == char then
-                    r2.CFrame = savedCF
-                    resetVel(r2)
-                end
-
-                local deadline = os.clock() + 0.8
-                while os.clock() < deadline and not playerHasGun(weaponName) do
-                    task.wait(0.05)
-                end
-                if playerHasGun(weaponName) then
-                    obtained = true
-                    break
-                end
-                task.wait(0.1)
-            end
-        end)
-        if not ok then warn("[acquireGun] " .. tostring(err)) end
-        gettingWeapon = false
-
-        if obtained then
-            notify("Get Weapons", "Successfully got " .. weaponName .. "!", 3)
-        else
-            notify("Get Weapons", "Failed to get " .. weaponName .. ".", 3)
-        end
-        return obtained
+        return grabGunsBatch({ weaponName }) > 0
     end
 end
 
@@ -2024,34 +2049,20 @@ local function teleportToGiver(target)
 end
 
 local AutoGuns = (function()
+    -- Auto Guns: while enabled, whatever is selected and not owned is grabbed
+    -- (after every respawn) with the same get-script grab used by Get Guns.
     local Enabled = false
     local Selected = {}
     local running = false
+    local failedAt = {}
 
-    local function hasSelection()
-        for _, v in pairs(Selected) do
-            if v == true then return true end
+    local function missingSelected()
+        local out = {}
+        for name, wanted in pairs(Selected) do
+            if wanted and not playerHasGun(name) then table.insert(out, name) end
         end
-        return false
-    end
-
-    local failed = {}
-
-    local function countHeldGuns()
-
-        local count = 0
-        local char = LocalPlayer.Character
-        local bp = LocalPlayer:FindFirstChild("Backpack")
-        for _, container in ipairs({ char, bp }) do
-            if container then
-                for _, c in ipairs(container:GetChildren()) do
-                    if c:IsA("Tool") and isGun(c) and not c.Name:lower():find("taser", 1, true) then
-                        count += 1
-                    end
-                end
-            end
-        end
-        return count
+        table.sort(out)
+        return out
     end
 
     local function loop()
@@ -2059,45 +2070,20 @@ local AutoGuns = (function()
         running = true
         task.spawn(function()
             while Enabled do
-                if hasSelection() then
-                    local char, hum, root = getCharacter()
-                    if char and hum and root and hum.Health > 0 then
-
-                        local missing = {}
-                        for gunName, wanted in pairs(Selected) do
-                            if wanted and not playerHasGun(gunName) then
-                                table.insert(missing, gunName)
-                            end
-                        end
-                        table.sort(missing)
-                        local gunName = nil
-                        local now = os.clock()
-                        for _, n in ipairs(missing) do
-                            local f = failed[n]
-                            if not f or f.count < 3 or (now - f.at) > 30 then
-                                gunName = n
-                                break
-                            end
-                        end
-                        if gunName and countHeldGuns() < 2 then
-                            local savedCF = root.CFrame
-                            local ok, got = pcall(acquireGun, gunName)
-                            if ok and got then
-                                failed[gunName] = nil
+                local char, hum, root = getCharacter()
+                if char and hum and root and hum.Health > 0 then
+                    for _, name in ipairs(missingSelected()) do
+                        local f = failedAt[name]
+                        if not f or os.clock() - f > 15 then
+                            if grabGunsBatch({ name }) > 0 then
+                                failedAt[name] = nil
                             else
-                                local f = failed[gunName]
-                                if not f or (os.clock() - f.at) > 30 then f = { count = 0 } end
-                                f.count += 1
-                                f.at = os.clock()
-                                failed[gunName] = f
+                                failedAt[name] = os.clock()
                             end
-                            task.wait(0.05)
-                            local char2, _, root2 = getCharacter()
-                            if char2 and root2 and savedCF then pcall(function() char2:PivotTo(savedCF) end) end
                         end
                     end
                 end
-                task.wait(0.2)
+                task.wait(0.25)
             end
             running = false
         end)
@@ -2106,25 +2092,21 @@ local AutoGuns = (function()
     return {
         SetEnabled = function(v)
             Enabled = v == true
-            if Enabled then
-                loop()
-            end
+            if Enabled then loop() end
             return Enabled
         end,
         GetEnabled = function() return Enabled end,
         SetGun = function(name, v)
             if type(name) ~= "string" or name == "" then return end
             Selected[name] = v == true
-            failed = {}
+            failedAt = {}
         end,
         SetGuns = function(list)
             Selected = {}
-            failed = {}
+            failedAt = {}
             if type(list) == "table" then
                 for _, n in ipairs(list) do
-                    if type(n) == "string" and n ~= "" then
-                        Selected[n] = true
-                    end
+                    if type(n) == "string" and n ~= "" then Selected[n] = true end
                 end
             end
         end,
@@ -21502,198 +21484,32 @@ Controls.GunSwitchGuns = Tabs.Weapons:Dropdown({
     end,
 })
 
-;(function()
-    local GG_Tune = { TeleportLift = 3, PlaceWait = 0.2, FireWait = 0.25, RetryWait = 0.1, ReturnWait = 0.1, SpawnTimeout = 15, SpawnPoll = 0.25, AllGap = 0.15 }
-    local GG_Priority = { "AK-47", "Remington 870", "MP5", "M4A1", "FAL", "M700", "M9", "Revolver" }
-    local GG_selected = "M9"
-    local GG_busy = false
-
-    local function ggRemote(name)
-        local folder = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
-        if not folder then return nil end
-        return folder:FindFirstChild(name)
-    end
-
-    local function ggScan()
-        local CS = game:GetService("CollectionService")
-        local givers = {}
-        local function add(model)
-            local toolName = model:GetAttribute("ToolName") or model.Name
-            if type(toolName) ~= "string" or givers[toolName] then return end
-            local part = model:FindFirstChildWhichIsA("BasePart", true)
-            if part then givers[toolName] = { model = model, part = part } end
-        end
-        for _, tag in ipairs({ "Giver", "TouchGiver" }) do
-            for _, model in ipairs(CS:GetTagged(tag)) do add(model) end
-        end
-        local items = workspace:FindFirstChild("Prison_ITEMS")
-        local folder = items and items:FindFirstChild("giver")
-        if folder then
-            for _, model in ipairs(folder:GetChildren()) do add(model) end
-        end
-        return givers
-    end
-
-    local function ggKind(part)
-        local ok, name = pcall(function() return part.Parent.Parent.Name end)
-        if ok and (name == "giver" or name == "single" or name == "buttons") then return "ITEM" end
-        return "TAG"
-    end
-
-    local function ggTeamOk(model)
-        local CS = game:GetService("CollectionService")
-        if CS:HasTag(model, "Team_Any") then return true end
-        local teamName = LocalPlayer.Team and LocalPlayer.Team.Name
-        return teamName ~= nil and CS:HasTag(model, "Team_" .. teamName)
-    end
-
-    local function ggGetOne(toolName)
-        local char, hum, root = getCharacter()
-        if not (char and hum and root) then
-            notify("Get Guns", "No character.", 3)
-            return false
-        end
-        if char:FindFirstChildOfClass("ForceField") then
-            notify("Get Guns", "Waiting for spawn protection to drop...", 4)
-            local deadline = os.clock() + GG_Tune.SpawnTimeout
-            while os.clock() < deadline do
-                task.wait(GG_Tune.SpawnPoll)
-                char = LocalPlayer.Character
-                if not char or not char:FindFirstChildOfClass("ForceField") then break end
-            end
-            char, hum, root = getCharacter()
-            if not (char and hum and root) or char:FindFirstChildOfClass("ForceField") then
-                notify("Get Guns", "Spawn protection still up.", 5)
-                return false
-            end
-        end
-        if playerHasGun(toolName) then
-            notify("Get Guns", "You already have " .. toolName, 3)
-            return true
-        end
-        local entry = ggScan()[toolName]
-        if not entry or not entry.part.Parent then
-            notify("Get Guns", "No giver for " .. toolName .. ". Try again after the map loads.", 5)
-            return false
-        end
-        if not ggTeamOk(entry.model) then
-            notify("Get Guns", toolName .. " is restricted to another team.", 5)
-            return false
-        end
-
-        local part, model = entry.part, entry.model
-        local interact = ggRemote("InteractWithItem")
-        local pressed = ggRemote("GiverPressed")
-        local kind = ggKind(part)
-        local saved = root.CFrame
-        local lift = Vector3.new(0, GG_Tune.TeleportLift, 0)
-
-        local function place()
-            pcall(function()
-                root.CFrame = CFrame.new(part.Position + lift)
-                root.AssemblyLinearVelocity = Vector3.zero
-                root.AssemblyAngularVelocity = Vector3.zero
-            end)
-        end
-        local function fireItem()
-            if interact then pcall(function() interact:InvokeServer(part) end) end
-        end
-        local function fireTag()
-            if pressed then pcall(function() pressed:FireServer(model) end) end
-        end
-
-        place()
-        task.wait(GG_Tune.PlaceWait)
-        if kind == "ITEM" then fireItem() else fireTag() end
-        task.wait(GG_Tune.FireWait)
-        if not playerHasGun(toolName) then
-            place()
-            task.wait(GG_Tune.RetryWait)
-            if kind == "ITEM" then fireTag() else fireItem() end
-            task.wait(GG_Tune.FireWait)
-        end
-
-        pcall(function()
-            root.CFrame = saved
-            root.AssemblyLinearVelocity = Vector3.zero
-            root.AssemblyAngularVelocity = Vector3.zero
-        end)
-        task.wait(GG_Tune.ReturnWait)
-
-        local got = playerHasGun(toolName)
-        if got then
-            notify("Get Guns", "Got " .. toolName, 3)
-        else
-            notify("Get Guns", "Giver did not hand over " .. toolName .. ".", 5)
-        end
-        return got
-    end
-
-    local function ggRun(fn)
-        if GG_busy then
-            notify("Get Guns", "Already getting an item, wait a moment.", 3)
-            return
-        end
-        GG_busy = true
-        task.spawn(function()
-            local ok, err = pcall(fn)
-            GG_busy = false
-            if not ok then notify("Get Guns", "Error: " .. tostring(err), 5) end
-        end)
-    end
-
-    Controls.GetGuns = Tabs.Weapons:Dropdown({
-        Title = "Select Item",
-        Values = _gunNames,
-        Value = GG_selected,
-        Callback = function(Value)
-            GG_selected = Value
-        end,
-    })
-
-    Controls.GetGunsOne = Tabs.Weapons:Button({
-        Title = "Get Item",
-        Callback = function()
-            ggRun(function() ggGetOne(GG_selected) end)
-        end,
-    })
-
-    Controls.GetGunsAll = Tabs.Weapons:Button({
-        Title = "Get All Items",
-        Callback = function()
-            ggRun(function()
-                local givers = ggScan()
-                local names = {}
-                for name in pairs(givers) do names[#names + 1] = name end
-                local order = {}
-                for i, n in ipairs(GG_Priority) do order[n] = i end
-                table.sort(names, function(a, b)
-                    local oa, ob = order[a] or 100, order[b] or 100
-                    if oa == ob then return a < b end
-                    return oa < ob
-                end)
-                for _, name in ipairs(names) do
-                    if not playerHasGun(name) then
-                        ggGetOne(name)
-                        task.wait(GG_Tune.AllGap)
-                    end
-                end
-                notify("Get Guns", "Finished grabbing available items.", 4)
-            end)
-        end,
-    })
-end)()
-
-
-Controls.AutoGunsList = Tabs.Weapons:Dropdown({
-    Title = "Auto Guns",
+Controls.GetGuns = Tabs.Weapons:Dropdown({
+    Title = "Get Guns",
+    Desc = "Pick one or more to automatically get them",
     Multi = true,
     Values = _gunNames,
     Value = {},
     Callback = function(List)
+        task.spawn(function()
+            grabGunsBatch(List or {})
+        end)
+    end,
+})
+
+Controls.AutoGunsList = Tabs.Weapons:Dropdown({
+    Title = "Auto Guns",
+    Desc = "Weapons given after every respawn",
+    Multi = true,
+    Values = _gunNames,
+    Value = { "AK-47" },
+    Callback = function(List)
         if AutoGuns and AutoGuns.SetGuns then AutoGuns.SetGuns(List) end
     end,
 })
+if AutoGuns and AutoGuns.SetGuns then AutoGuns.SetGuns({ "AK-47" }) end
+
+
 
 Controls.AutoGuns = Tabs.Weapons:Toggle({
     Title = "Enable Auto Guns",
