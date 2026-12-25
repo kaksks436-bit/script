@@ -1873,11 +1873,12 @@ end
 -- bot MP5) goes through this single function.
 local acquireGun, grabGunsBatch
 do
-    -- get-script.lua "Get Guns" method (the one that works there).
-    -- For each gun, every frame the character is written to the gun's pickup spot and
-    -- ReplicatedStorage.Remotes.GiverPressed is fired with that gun's TouchGiver part.
-    -- The loop ends the moment the tool shows up (Backpack / Character ChildAdded),
-    -- the character goes straight back to where it was, and the next gun starts.
+    -- get-script.lua "Get Guns" method, flash version.
+    -- Per gun: one frame with the character at the gun's pickup spot while
+    -- ReplicatedStorage.Remotes.GiverPressed is fired with that gun's TouchGiver,
+    -- then the character is put back on the next frame. Guns are not waited on one
+    -- by one: the flashes go out back to back and the arrivals are checked
+    -- frame by frame. Anything that did not land gets another flash (max 3 rounds).
     local GUN_SPOT = {
         ["Remington 870"] = CFrame.new(820.298583984375, 87.850006103515625, 2229.396240234375),
         ["MP5"]           = CFrame.new(813.69866943359375, 87.850006103515625, 2229.396240234375),
@@ -1934,66 +1935,64 @@ do
 
         busy = true
         local savedCF = root.CFrame
-        local got = 0
+        local pending = {}
+        for _, name in ipairs(names) do
+            if type(name) == "string" and name ~= "" and not playerHasGun(name) then
+                table.insert(pending, name)
+            end
+        end
+
         local ok, err = pcall(function()
-            for _, name in ipairs(names) do
-                if type(name) == "string" and name ~= "" then
+            for _ = 1, 3 do
+                if #pending == 0 then break end
+
+                -- one flash per gun, back to back
+                for _, name in ipairs(pending) do
                     local c, h, r = getCharacter()
                     if not (c == char and h and r and h.Health > 0) then break end
-
-                    if playerHasGun(name) then
-                        got += 1
-                    else
-                        local spot = GUN_SPOT[name]
-                        local giverPart = touchGiverFor(name)
-                        if not spot or not giverPart then
-                            notify("Get Weapons", "No pickup for " .. name, 3)
-                        else
-                            local found = false
-                            local conns = {}
-                            local function onAdded(child)
-                                if child.Name == name then found = true end
-                            end
-                            local bp = LocalPlayer:FindFirstChildOfClass("Backpack")
-                            if bp then table.insert(conns, bp.ChildAdded:Connect(onAdded)) end
-                            table.insert(conns, char.ChildAdded:Connect(onAdded))
-
-                            local hb = RunService.Heartbeat:Connect(function()
-                                if found then return end
-                                local cc, hh, rr = getCharacter()
-                                if not (cc == char and hh and rr and hh.Health > 0) then return end
-                                rr.CFrame = spot
-                                rr.AssemblyLinearVelocity = Vector3.zero
-                                rr.AssemblyAngularVelocity = Vector3.zero
-                                pcall(function() remote:FireServer(giverPart) end)
-                            end)
-
-                            local deadline = os.clock() + 3
-                            while not found and os.clock() < deadline do
-                                RunService.Heartbeat:Wait()
-                            end
-                            hb:Disconnect()
-                            for _, cn in ipairs(conns) do cn:Disconnect() end
-
-                            local cNow, _, rNow = getCharacter()
-                            if cNow == char and rNow then
-                                rNow.CFrame = savedCF
-                                resetVel(rNow)
-                            end
-
-                            if found or playerHasGun(name) then
-                                got += 1
-                                notify("Get Weapons", "Got " .. name, 2)
-                            else
-                                notify("Get Weapons", "Failed to get " .. name, 3)
-                            end
+                    local spot = GUN_SPOT[name]
+                    local giverPart = touchGiverFor(name)
+                    if spot and giverPart then
+                        r.CFrame = spot
+                        r.AssemblyLinearVelocity = Vector3.zero
+                        r.AssemblyAngularVelocity = Vector3.zero
+                        pcall(function() remote:FireServer(giverPart) end)
+                        RunService.Heartbeat:Wait()
+                        local c2, _, r2 = getCharacter()
+                        if c2 == char and r2 then
+                            r2.CFrame = savedCF
+                            resetVel(r2)
                         end
+                    else
+                        notify("Get Weapons", "No pickup for " .. name, 3)
                     end
                 end
+
+                -- check arrivals frame by frame (short window, no fixed sleeps)
+                local deadline = os.clock() + 0.6
+                local function stillMissing()
+                    local out = {}
+                    for _, n in ipairs(pending) do
+                        if not playerHasGun(n) then table.insert(out, n) end
+                    end
+                    return out
+                end
+                while os.clock() < deadline and #stillMissing() > 0 do
+                    RunService.Heartbeat:Wait()
+                end
+                pending = stillMissing()
             end
         end)
         busy = false
         if not ok then warn("[grabGuns] " .. tostring(err)) end
+
+        local got = 0
+        for _, name in ipairs(names) do
+            if type(name) == "string" and playerHasGun(name) then got += 1 end
+        end
+        for _, name in ipairs(pending) do
+            notify("Get Weapons", "Failed to get " .. name, 3)
+        end
         return got
     end
 
