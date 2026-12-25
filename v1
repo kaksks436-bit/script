@@ -1904,119 +1904,111 @@ local function s2GetGiverByWeaponName(weaponName)
     return nil
 end
 
-local function acquireGun(weaponName)
+-- Gun pickup: the get-script.lua "Get Guns" method.
+-- The character is held at the gun's hidden spot (giver pivot, 10 studs below) while
+-- ReplicatedStorage.Remotes.GiverPressed is fired with the matching
+-- workspace.Prison_ITEMS.giver[<gun>] model. Once the tool lands in the Backpack the
+-- character is restored. Every weapon grab (Get Guns, Auto Guns, ;get, respawn grab,
+-- bot MP5) goes through this single function.
+local acquireGun
+do
+    local GIVER_SPOTS = {
+        ["Remington 870"] = Vector3.new(820.2986, 97.850006, 2229.3962),
+        ["MP5"]           = Vector3.new(813.69867, 97.850006, 2229.3962),
+        ["AK-47"]         = Vector3.new(-931.79285, 91.27831, 2039.2555),
+    }
 
-    if gettingWeapon then return false end
-    if type(weaponName) ~= "string" or weaponName == "" then return false end
-    local char, hum, root = getCharacter()
-    if not char or not root or not hum then return false end
-    if playerHasGun(weaponName) then return true end
-    if hasShield(char, false) then
-        notify("Get Weapons", "You can't teleport with a shield", 3)
-        return false
+    local function giverRemote()
+        local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+        local r = remotes and remotes:FindFirstChild("GiverPressed")
+        if not r then r = ReplicatedStorage:FindFirstChild("GiverPressed", true) end
+        if r and r:IsA("RemoteEvent") then return r end
+        return nil
     end
 
-    local function giverLooksRight(g, wn)
-        if not g then return false end
-        local wl = tostring(wn or ""):lower()
-        local fam
-        if wl:find("remington", 1, true) or wl:find("shotgun", 1, true) then fam = { "remington", "shotgun" }
-        elseif wl:find("ak", 1, true) then fam = { "ak" }
-        elseif wl:find("m4", 1, true) then fam = { "m4" }
-        elseif wl:find("mp5", 1, true) then fam = { "mp5" }
-        elseif wl:find("m9", 1, true) then fam = { "m9" }
-        elseif wl:find("sniper", 1, true) or wl:find("m700", 1, true) then fam = { "sniper", "m700" }
-        elseif wl:find("revolver", 1, true) then fam = { "revolver" }
-        elseif wl:find("fal", 1, true) then fam = { "fal" }
-        else return true end
-        local names = {}
-        local p1 = g.Parent
-        local p2 = p1 and p1.Parent
-        if p1 then table.insert(names, tostring(p1.Name):lower()) end
-        if p2 then table.insert(names, tostring(p2.Name):lower()) end
-        local ta = g:GetAttribute("ToolName")
-        if ta then table.insert(names, tostring(ta):lower()) end
-        local allFams = { "remington", "shotgun", "ak", "m4", "mp5", "m9", "sniper", "m700", "revolver", "fal" }
-        local sawOther = false
-        for _, blob in ipairs(names) do
-            for _, k in ipairs(fam) do
-                if blob:find(k, 1, true) then return true end
+    local function giverModelFor(weaponName)
+        local items = Workspace:FindFirstChild("Prison_ITEMS")
+        local givers = items and items:FindFirstChild("giver")
+        local exact = givers and givers:FindFirstChild(weaponName)
+        if exact then return exact end
+        return getGunGiverModel(weaponName)
+    end
+
+    local function spotFor(weaponName, giver)
+        local pos = GIVER_SPOTS[weaponName]
+        if not pos then
+            local ok, cf = pcall(function() return giver:GetPivot() end)
+            if ok and cf then
+                pos = cf.Position
+            else
+                local part = giver:FindFirstChildWhichIsA("BasePart", true)
+                pos = part and part.Position or Vector3.zero
             end
-            for _, k in ipairs(allFams) do
-                if blob:find(k, 1, true) then sawOther = true end
+        end
+        return CFrame.new(pos.X, pos.Y - 10, pos.Z)
+    end
+
+    acquireGun = function(weaponName)
+        if gettingWeapon then return false end
+        if type(weaponName) ~= "string" or weaponName == "" then return false end
+        local char, hum, root = getCharacter()
+        if not char or not root or not hum then return false end
+        if playerHasGun(weaponName) then return true end
+        if hasShield(char, false) then
+            notify("Get Weapons", "You can't teleport with a shield", 3)
+            return false
+        end
+
+        local remote = giverRemote()
+        local giver = giverModelFor(weaponName)
+        if not remote or not giver then
+            notify("Get Weapons", (remote and ("Giver for " .. weaponName) or "GiverPressed remote") .. " not found", 3)
+            return false
+        end
+        local spot = spotFor(weaponName, giver)
+
+        gettingWeapon = true
+        local savedCF = root.CFrame
+        local startChar = char
+        local obtained = false
+        local ok, err = pcall(function()
+            for _ = 1, 2 do
+                local deadline = os.clock() + 1.2
+                local lastFire = 0
+                while os.clock() < deadline and not playerHasGun(weaponName) do
+                    local c2, h2, r2 = getCharacter()
+                    if not (c2 and h2 and r2) or h2.Health <= 0 then break end
+                    r2.CFrame = spot
+                    r2.AssemblyLinearVelocity = Vector3.zero
+                    r2.AssemblyAngularVelocity = Vector3.zero
+                    if os.clock() - lastFire >= 0.3 then
+                        lastFire = os.clock()
+                        pcall(function() remote:FireServer(giver) end)
+                    end
+                    RunService.Heartbeat:Wait()
+                end
+                local cNow, _, rr = getCharacter()
+                if rr and cNow == startChar then
+                    rr.CFrame = savedCF
+                    resetVel(rr)
+                end
+                task.wait(0.15)
+                if playerHasGun(weaponName) then
+                    obtained = true
+                    break
+                end
             end
-        end
-        return not sawOther
-    end
-
-    local giver
-    pcall(function()
-        giver = s2GetGiverByWeaponName(weaponName)
-        if giver and not giverLooksRight(giver, weaponName) then giver = nil end
-    end)
-    if not giver then
-        pcall(function()
-            giver = getGiverByWeaponName(weaponName)
-            if giver and not giverLooksRight(giver, weaponName) then giver = nil end
         end)
-    end
-    if not giver then
-        pcall(function() giver = findGunGiver(weaponName) end)
-    end
-    if not giver or not giver:IsA("BasePart") then
-        notify("Get Weapons", "TouchGiver not found", 3)
-        return false
-    end
+        if not ok then warn("[acquireGun] " .. tostring(err)) end
+        gettingWeapon = false
 
-    gettingWeapon = true
-    local savedCF = root.CFrame
-    local obtained = false
-    local fti = (getgenv and getgenv().firetouchinterest) or _G.firetouchinterest or firetouchinterest
-
-    local function checkGot()
-        for _ = 1, 12 do
-            if playerHasGun(weaponName) then return true end
-            task.wait(0.05)
+        if obtained then
+            notify("Get Weapons", "Successfully got " .. weaponName .. "!", 3)
+        else
+            notify("Get Weapons", "Failed to get " .. weaponName .. ".", 3)
         end
-        return playerHasGun(weaponName)
+        return obtained
     end
-
-    -- fast path: fire the giver touch directly (no teleport, near-instant)
-    if type(fti) == "function" then
-        pcall(function()
-            fti(root, giver, 0)
-            fti(root, giver, 1)
-        end)
-        obtained = checkGot()
-        if not obtained then
-            pcall(function()
-                fti(giver, root, 0)
-                fti(giver, root, 1)
-            end)
-            obtained = checkGot()
-        end
-    end
-
-    -- fallback: quick teleport touch (compressed timings)
-    if not obtained then
-        local offset = Vector3.new(0, 3, 2)
-        root.CFrame = giver.CFrame + offset
-        local bv = mk("BodyVelocity", { MaxForce = Vector3.new(1e6, 1e6, 1e6), Velocity = -offset.Unit * 50 }, root)
-        task.wait(0.08)
-        bv:Destroy()
-        root.CFrame = savedCF
-        pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
-        obtained = checkGot()
-    end
-
-    gettingWeapon = false
-
-    if obtained then
-        notify("Get Weapons", "Successfully got " .. weaponName .. "!", 3)
-    else
-        notify("Get Weapons", "Failed to get " .. weaponName .. ".", 3)
-    end
-    return obtained
 end
 
 local function teleportToGiver(target)
@@ -3037,50 +3029,19 @@ local function obtainWeapon(primaryName, fallbackName)
         IsGrabbingWeapon = false
         return false
     end
-    local targetName = primaryName or "AK-47"
-    local giver = getGiverByWeaponName(targetName)
-    if not giver and fallbackName then
-        targetName = fallbackName
-        giver = getGiverByWeaponName(fallbackName)
-    end
-    if not giver then
-        giver = getGiverByWeaponName("AK-47") or getGiverByWeaponName("Remington") or getGiverByWeaponName("MP5")
-        targetName = "AK-47"
-    end
-    if not giver or not giver:IsA("BasePart") then
-        IsGrabbingWeapon = false
-        return false
-    end
-    local savedCF = root.CFrame
-    local offset = Vector3.new(0, 3, 2)
-    root.CFrame = giver.CFrame + offset
-    local bv = mk("BodyVelocity", { MaxForce = Vector3.new(1e6, 1e6, 1e6), Velocity = -offset.Unit * 50 }, root)
-    pcall(function()
-        if firetouchinterest then
-            firetouchinterest(root, giver, 0)
-            task.wait(0.05)
-            firetouchinterest(root, giver, 1)
+    local okAny = false
+    for _, n in ipairs({ primaryName or "AK-47", fallbackName }) do
+        local ok, got = pcall(acquireGun, n)
+        if ok and got then
+            okAny = true
+            local bp = LocalPlayer:FindFirstChild("Backpack")
+            local tool = bp and bp:FindFirstChild(n)
+            if tool then pcall(function() hum:EquipTool(tool) end) end
+            break
         end
-    end)
-    task.wait(0.35)
-    if bv.Parent then bv:Destroy() end
-    root.CFrame = savedCF
-    resetVel(root)
-    pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
-    task.wait(0.2)
-    local bp = LocalPlayer:FindFirstChild("Backpack")
-    if bp and hum then
-        local found
-        for _, item in ipairs(bp:GetChildren()) do
-            if isGun(item) then
-                found = item
-                if item.Name:lower():find(targetName:lower()) then break end
-            end
-        end
-        if found then hum:EquipTool(found) end
     end
     IsGrabbingWeapon = false
-    return true
+    return okAny
 end
 
 local RespawnState = { LastAliveCF = nil, LastTeamName = nil, Busy = false, HasDied = false }
@@ -18930,24 +18891,9 @@ do
                                         if not botFollowState.autoGuns or generation ~= botFollowState.autoGunsGeneration
                                             or c ~= player.Character or h.Health <= 0 then break end
 
-                                        root.CFrame = CFrame.new(mp5Pos)
+                                        pcall(acquireGun, "MP5")
                                         root.AssemblyLinearVelocity = Vector3.zero
                                         root.AssemblyAngularVelocity = Vector3.zero
-                                        task.wait(0.22)
-
-                                        if type(firetouchinterest) == "function" then
-                                            pcall(function()
-                                                for _, obj in ipairs(workspace:GetDescendants()) do
-                                                    if obj:IsA("TouchTransmitter")
-                                                        and obj.Parent and obj.Parent:IsA("BasePart")
-                                                        and (obj.Parent.Position - mp5Pos).Magnitude < 5 then
-                                                        firetouchinterest(root, obj.Parent, 0)
-                                                        task.wait(0.05)
-                                                        firetouchinterest(root, obj.Parent, 1)
-                                                    end
-                                                end
-                                            end)
-                                        end
 
                                         local deadline = os.clock() + 1.1
                                         repeat
