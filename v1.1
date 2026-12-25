@@ -1873,11 +1873,17 @@ end
 -- bot MP5) goes through this single function.
 local acquireGun
 do
+    -- get-script.lua "Get Guns" donor method, verified spots only.
+    -- The server sees the character at the gun's hidden spot (Heartbeat writes),
+    -- while a render-step lock keeps the local view on the original spot, so the
+    -- player does not visibly teleport. GiverPressed is fired with the matching
+    -- workspace.Prison_ITEMS.giver[<gun>] model until the tool lands in Backpack.
     local GIVER_SPOTS = {
         ["Remington 870"] = Vector3.new(820.2986, 97.850006, 2229.3962),
         ["MP5"]           = Vector3.new(813.69867, 97.850006, 2229.3962),
         ["AK-47"]         = Vector3.new(-931.79285, 91.27831, 2039.2555),
     }
+    local LOCK_NAME = "VALKYRIE_GiverLock"
 
     local function giverRemote()
         local remotes = ReplicatedStorage:FindFirstChild("Remotes")
@@ -1934,25 +1940,38 @@ do
         local obtained = false
         local ok, err = pcall(function()
             for _ = 1, 2 do
-                local deadline = os.clock() + 1.2
+                local locked = pcall(function()
+                    RunService:BindToRenderStep(LOCK_NAME, 101, function()
+                        local c, _, r = getCharacter()
+                        if r and c == startChar then r.CFrame = savedCF end
+                    end)
+                end)
                 local lastFire = 0
-                while os.clock() < deadline and not playerHasGun(weaponName) do
-                    local c2, h2, r2 = getCharacter()
-                    if not (c2 and h2 and r2) or h2.Health <= 0 then break end
-                    r2.CFrame = spot
-                    r2.AssemblyLinearVelocity = Vector3.zero
-                    r2.AssemblyAngularVelocity = Vector3.zero
+                local hideConn = RunService.Heartbeat:Connect(function()
+                    local c, h, r = getCharacter()
+                    if not (r and h and c == startChar and h.Health > 0) then return end
+                    r.CFrame = spot
+                    r.AssemblyLinearVelocity = Vector3.zero
+                    r.AssemblyAngularVelocity = Vector3.zero
                     if os.clock() - lastFire >= 0.3 then
                         lastFire = os.clock()
                         pcall(function() remote:FireServer(giver) end)
                     end
-                    RunService.Heartbeat:Wait()
+                end)
+
+                local deadline = os.clock() + 1.2
+                while os.clock() < deadline and not playerHasGun(weaponName) do
+                    task.wait(0.03)
                 end
+
+                hideConn:Disconnect()
+                if locked then pcall(function() RunService:UnbindFromRenderStep(LOCK_NAME) end) end
                 local cNow, _, rr = getCharacter()
                 if rr and cNow == startChar then
                     rr.CFrame = savedCF
                     resetVel(rr)
                 end
+
                 task.wait(0.15)
                 if playerHasGun(weaponName) then
                     obtained = true
@@ -22392,7 +22411,7 @@ Controls.GunSwitchCycleAll = Tabs.Weapons:Toggle({
 
 Tabs.Weapons:Section({ Title = "Guns" })
 
-local _gunNames = { "M9", "Revolver", "MP5", "AK-47", "M4A1", "FAL", "Remington 870", "M700" }
+local _gunNames = { "Remington 870", "MP5", "AK-47" }
 
 Controls.GunSwitchGuns = Tabs.Weapons:Dropdown({
     Title = "Gun Switch Guns",
