@@ -1873,12 +1873,11 @@ end
 -- bot MP5) goes through this single function.
 local acquireGun, grabGunsBatch
 do
-    -- get-script.lua "Get Guns" method, flash version.
-    -- Per gun: one frame with the character at the gun's pickup spot while
-    -- ReplicatedStorage.Remotes.GiverPressed is fired with that gun's TouchGiver,
-    -- then the character is put back on the next frame. Guns are not waited on one
-    -- by one: the flashes go out back to back and the arrivals are checked
-    -- frame by frame. Anything that did not land gets another flash (max 3 rounds).
+    -- get-script.lua "Get Guns" method (the version that actually picks guns up).
+    -- For each gun, every frame the character is written to the gun's pickup spot and
+    -- ReplicatedStorage.Remotes.GiverPressed is fired with that gun's TouchGiver part.
+    -- The loop ends the moment the tool shows up (Backpack / Character ChildAdded),
+    -- the character goes straight back to where it was, and the next gun starts.
     local GUN_SPOT = {
         ["Remington 870"] = CFrame.new(820.298583984375, 87.850006103515625, 2229.396240234375),
         ["MP5"]           = CFrame.new(813.69866943359375, 87.850006103515625, 2229.396240234375),
@@ -1935,64 +1934,66 @@ do
 
         busy = true
         local savedCF = root.CFrame
-        local pending = {}
-        for _, name in ipairs(names) do
-            if type(name) == "string" and name ~= "" and not playerHasGun(name) then
-                table.insert(pending, name)
-            end
-        end
-
+        local got = 0
         local ok, err = pcall(function()
-            for _ = 1, 3 do
-                if #pending == 0 then break end
-
-                -- one flash per gun, back to back
-                for _, name in ipairs(pending) do
+            for _, name in ipairs(names) do
+                if type(name) == "string" and name ~= "" then
                     local c, h, r = getCharacter()
                     if not (c == char and h and r and h.Health > 0) then break end
-                    local spot = GUN_SPOT[name]
-                    local giverPart = touchGiverFor(name)
-                    if spot and giverPart then
-                        r.CFrame = spot
-                        r.AssemblyLinearVelocity = Vector3.zero
-                        r.AssemblyAngularVelocity = Vector3.zero
-                        pcall(function() remote:FireServer(giverPart) end)
-                        RunService.Heartbeat:Wait()
-                        local c2, _, r2 = getCharacter()
-                        if c2 == char and r2 then
-                            r2.CFrame = savedCF
-                            resetVel(r2)
-                        end
-                    else
-                        notify("Get Weapons", "No pickup for " .. name, 3)
-                    end
-                end
 
-                -- check arrivals frame by frame (short window, no fixed sleeps)
-                local deadline = os.clock() + 0.6
-                local function stillMissing()
-                    local out = {}
-                    for _, n in ipairs(pending) do
-                        if not playerHasGun(n) then table.insert(out, n) end
+                    if playerHasGun(name) then
+                        got += 1
+                    else
+                        local spot = GUN_SPOT[name]
+                        local giverPart = touchGiverFor(name)
+                        if not spot or not giverPart then
+                            notify("Get Weapons", "No pickup for " .. name, 3)
+                        else
+                            local found = false
+                            local conns = {}
+                            local function onAdded(child)
+                                if child.Name == name then found = true end
+                            end
+                            local bp = LocalPlayer:FindFirstChildOfClass("Backpack")
+                            if bp then table.insert(conns, bp.ChildAdded:Connect(onAdded)) end
+                            table.insert(conns, char.ChildAdded:Connect(onAdded))
+
+                            local hb = RunService.Heartbeat:Connect(function()
+                                if found then return end
+                                local cc, hh, rr = getCharacter()
+                                if not (cc == char and hh and rr and hh.Health > 0) then return end
+                                rr.CFrame = spot
+                                rr.AssemblyLinearVelocity = Vector3.zero
+                                rr.AssemblyAngularVelocity = Vector3.zero
+                                pcall(function() remote:FireServer(giverPart) end)
+                            end)
+
+                            local deadline = os.clock() + 3
+                            while not found and os.clock() < deadline do
+                                RunService.Heartbeat:Wait()
+                            end
+                            hb:Disconnect()
+                            for _, cn in ipairs(conns) do cn:Disconnect() end
+
+                            local cNow, _, rNow = getCharacter()
+                            if cNow == char and rNow then
+                                rNow.CFrame = savedCF
+                                resetVel(rNow)
+                            end
+
+                            if found or playerHasGun(name) then
+                                got += 1
+                                notify("Get Weapons", "Got " .. name, 2)
+                            else
+                                notify("Get Weapons", "Failed to get " .. name, 3)
+                            end
+                        end
                     end
-                    return out
                 end
-                while os.clock() < deadline and #stillMissing() > 0 do
-                    RunService.Heartbeat:Wait()
-                end
-                pending = stillMissing()
             end
         end)
         busy = false
         if not ok then warn("[grabGuns] " .. tostring(err)) end
-
-        local got = 0
-        for _, name in ipairs(names) do
-            if type(name) == "string" and playerHasGun(name) then got += 1 end
-        end
-        for _, name in ipairs(pending) do
-            notify("Get Weapons", "Failed to get " .. name, 3)
-        end
         return got
     end
 
@@ -9661,76 +9662,6 @@ local AutoShoot = (function()
     }
 end)()
 
-local GunSwitch = (function()
-    local Enabled = false
-    local Delay = 0.01
-    local CycleAll = false
-    local Selected = {}
-    local running = false
-
-    local gunNames = {"M9", "Remington 870", "AK-47", "M4A1", "FAL", "MP5", "M700", "Revolver", "Taser"}
-
-    local function getToolList()
-        local char = LocalPlayer.Character
-        local backpack = LocalPlayer:FindFirstChild("Backpack")
-        local list = {}
-        local function add(container)
-            if not container then return end
-            for _, tool in ipairs(container:GetChildren()) do
-                if tool:IsA("Tool") then
-                    local okName = false
-                    if CycleAll then
-                        okName = table.find(gunNames, tool.Name) ~= nil
-                    else
-                        okName = Selected[tool.Name] == true
-                    end
-                    if okName and not table.find(list, tool) then
-                        table.insert(list, tool)
-                    end
-                end
-            end
-        end
-        add(backpack)
-        add(char)
-        return list
-    end
-
-    local function loop()
-        if running then return end
-        running = true
-        task.spawn(function()
-            while Enabled do
-                local char = LocalPlayer.Character
-                local hum = char and char:FindFirstChildOfClass("Humanoid")
-                if hum and hum.Health > 0 then
-                    local tools = getToolList()
-                    for _, tool in ipairs(tools) do
-                        if not Enabled then break end
-                        if tool and tool.Parent and hum and hum.Parent then
-                            pcall(function() hum:EquipTool(tool) end)
-                        end
-                        task.wait(Delay)
-                    end
-                end
-                task.wait(0.05)
-            end
-            running = false
-        end)
-    end
-
-    return {
-        SetEnabled = function(v) Enabled = v == true; if Enabled then loop() end end,
-        GetEnabled = function() return Enabled end,
-        SetDelay = function(v) Delay = math.clamp(tonumber(v) or 0.01, 0.01, 1) end,
-        SetCycleAll = function(v) CycleAll = v == true end,
-        SetWeaponSelected = function(name, v) Selected[name] = v == true end,
-        SetSelectedGuns = function(list)
-            Selected = {}
-            for _, name in ipairs(list or {}) do Selected[name] = true end
-        end,
-        GetGunNames = function() return gunNames end,
-    }
-end)()
 
 local Window = UI:CreateWindow({
     Title = "VALKYRIE Menu v1.1",
@@ -22351,46 +22282,9 @@ Controls.AutoReload = Tabs.Weapons:Toggle({
     end,
 })
 
-Controls.GunSwitch = Tabs.Weapons:Toggle({
-    Title = "Gun Switch",
-    Value = false,
-    Callback = function(State)
-        if GunSwitch and GunSwitch.SetEnabled then GunSwitch.SetEnabled(State) end
-    end,
-})
-
-Controls.GunSwitchDelay = Tabs.Weapons:Slider({
-    Title = "Gun Switch Delay",
-    Parent = "Gun Switch",
-    Value = { Min = 0.01, Max = 1, Default = 0.01 },
-    Callback = function(Value)
-        if GunSwitch and GunSwitch.SetDelay then GunSwitch.SetDelay(Value) end
-    end,
-})
-
-Controls.GunSwitchCycleAll = Tabs.Weapons:Toggle({
-    Title = "Cycle All Guns",
-    Parent = "Gun Switch",
-    Value = false,
-    Callback = function(State)
-        if GunSwitch and GunSwitch.SetCycleAll then GunSwitch.SetCycleAll(State) end
-    end,
-})
-
 Tabs.Weapons:Section({ Title = "Guns" })
 
 local _gunNames = { "Remington 870", "MP5", "AK-47" }
-
-Controls.GunSwitchGuns = Tabs.Weapons:Dropdown({
-    Title = "Gun Switch Guns",
-    Parent = "Gun Switch",
-    Multi = true,
-    Values = _gunNames,
-    Value = {},
-    Callback = function(List)
-        if GunSwitch and GunSwitch.SetSelectedGuns then GunSwitch.SetSelectedGuns(List) end
-    end,
-})
 
 Controls.GetGuns = Tabs.Weapons:Dropdown({
     Title = "Get Guns",
@@ -25197,7 +25091,7 @@ end)()
         "TargetKillerWeapon", "TargetAntiAimbot", "Wallbang", "WallbangV2", "RiotShieldWallbang", "VehicleWallbang", "MeleeAura", "CustomWeaponAppearance",
         "SpinSpeed", "SpinMode", "Spinbot",
         "AntiFling", "AntiArrest", "AntiVoid", "AntiSitBring", "AntiElectricFence", "AntiSkyBarrier", "AntiRagdoll", "AntiKick", "AntiInvis", "TaseBypass", "ArrestAura",
-        "AlwaysSprint", "GunMods", "GunFireRate", "GunNoSpread", "GunFullAuto", "AutoReload", "GunSwitch", "GunSwitchDelay", "GunSwitchCycleAll", "WeaponSkinEnabled", "WeaponSkinMaterial", "WeaponSkinTransparency", "WeaponTextureEnabled", "WeaponTexture", "BulletColorEnabled", "WeaponSoundPack", "HitSoundEnabled", "HitSound", "KillSoundEnabled", "KillSound",
+        "AlwaysSprint", "GunMods", "GunFireRate", "GunNoSpread", "GunFullAuto", "AutoReload", "WeaponSkinEnabled", "WeaponSkinMaterial", "WeaponSkinTransparency", "WeaponTextureEnabled", "WeaponTexture", "BulletColorEnabled", "WeaponSoundPack", "HitSoundEnabled", "HitSound", "KillSoundEnabled", "KillSound",
         "AutoGuns", "AutoGun_Remington 870", "AutoGun_MP5", "AutoGun_AK-47",
         "AimAssist", "AimAssistFOV", "AimAssistSmooth", "TriggerBot", "TriggerBotFOV", "TriggerBotRange", "ExpandReach", "ExpandReachSize", "AutoHeal",
         "HighlightTransparency", "TeamColors", "Highlight", "EspVisual",
@@ -25581,7 +25475,7 @@ Tabs.Configs:Button({
             hum.AutoRotate = true
             if hum.UseJumpPower then hum.JumpPower = 50 else hum.JumpHeight = 7.2 end
         end
-        for _, mod in ipairs({ Noclip or false, QuickRespawn or false, ReturnOnDeath or false, FEInvisible or false, TaseBypassCtl or false, AutoCriminal or false, DamageNumbers or false, GunMods or false, AutoHeal or false, AlwaysSprint or false, AntiInvis or false, ExpandReach or false, TriggerBot or false, AimAssist or false, ArrestAura or false, AutoReload or false, AutoShoot or false, GunSwitch or false, WeaponSkin or false, BulletColor or false, WeaponSounds or false, AutoGuns or false }) do
+        for _, mod in ipairs({ Noclip or false, QuickRespawn or false, ReturnOnDeath or false, FEInvisible or false, TaseBypassCtl or false, AutoCriminal or false, DamageNumbers or false, GunMods or false, AutoHeal or false, AlwaysSprint or false, AntiInvis or false, ExpandReach or false, TriggerBot or false, AimAssist or false, ArrestAura or false, AutoReload or false, AutoShoot or false, WeaponSkin or false, BulletColor or false, WeaponSounds or false, AutoGuns or false }) do
             if mod and mod.Set then pcall(mod.Set, false) end
             if mod and mod.SetEnabled then pcall(mod.SetEnabled, false) end
         end
