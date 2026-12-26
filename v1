@@ -17794,37 +17794,47 @@ do
         }
         local formationIndex, formationSpacing = 1, 4
 
-        local function activeSlot()
-            if slotManuallySelected then return botSlot end
-            local members = {}
-            if rosterConfigured then
-
-                table.insert(members, player)
-                for _, candidate in ipairs(Players:GetPlayers()) do
-                    if candidate ~= player and listenerRoster[candidate.UserId] then
-                        table.insert(members, candidate)
+        local botRegState = { last = 0, cache = {}, at = -99 }
+        local function botRegistry(force)
+            local now = os.clock()
+            if not force and now - botRegState.at < 2 then return botRegState.cache end
+            local mates = {}
+            pcall(function()
+                local ctrl = (selectedController and selectedController.UserId) or 0
+                local myId = player.UserId
+                local want = (selectedController and selectedController.UserId) or myId
+                if now - botRegState.last >= 3 then
+                    botRegState.last = now
+                    local keep = {}
+                    if isfile("valkyrie_bots.txt") then
+                        for line in readfile("valkyrie_bots.txt"):gmatch("[^\n]+") do
+                            local uid, t = line:match("^(%-?%d+):%-?%d+:(%d+)$")
+                            if uid and os.time() - (tonumber(t) or 0) <= 12 then
+                                table.insert(keep, line)
+                            end
+                        end
+                    end
+                    local out = { myId .. ":" .. ctrl .. ":" .. os.time() }
+                    for _, line in ipairs(keep) do
+                        if not line:match("^" .. myId .. ":") then table.insert(out, line) end
+                    end
+                    writefile("valkyrie_bots.txt", table.concat(out, "\n"))
+                end
+                if not isfile("valkyrie_bots.txt") then return end
+                for line in readfile("valkyrie_bots.txt"):gmatch("[^\n]+") do
+                    local uid, c, t = line:match("^(%-?%d+):(%-?%d+):(%d+)$")
+                    if uid and tonumber(c) == want and os.time() - (tonumber(t) or 0) <= 12 and tonumber(uid) ~= myId then
+                        local other = Players:GetPlayerByUserId(tonumber(uid))
+                        if other then table.insert(mates, other) end
                     end
                 end
-            else
-
-                for _, candidate in ipairs(Players:GetPlayers()) do
-                    if candidate ~= selectedController then
-                        table.insert(members, candidate)
-                    end
-                end
-            end
-            table.sort(members, function(a, b) return a.UserId < b.UserId end)
-            for i, candidate in ipairs(members) do
-                if candidate == player then return ((i - 1) % 6) + 1 end
-            end
-            return ((player.UserId % 6) + 1)
+            end)
+            botRegState.cache = mates
+            botRegState.at = now
+            return mates
         end
 
-        -- Stable bot numbering: UserId-sorted index inside the shared bot member set.
-        -- Every client computes the same numbers, so ".kill ahmet 1,2,3" means the
-        -- same bots everywhere. Used by the command gate and the Bot ID ESP.
-        local function botTaskNumber(p)
-            p = p or player
+        local function botMemberList()
             local members, seen = {}, {}
             local function addMember(candidate)
                 if candidate and not seen[candidate.UserId] then
@@ -17840,13 +17850,63 @@ do
                 -- controller's view of the numbers matches what every bot computes
                 if listenerRoster[player.UserId] then addMember(player) end
             else
-                for _, candidate in ipairs(Players:GetPlayers()) do
-                    if candidate ~= selectedController and (botMode or candidate ~= player) then
-                        addMember(candidate)
+                local mates = botRegistry(false) or {}
+                if #mates > 0 then
+                    if botMode then addMember(player) end
+                    for _, candidate in ipairs(mates) do addMember(candidate) end
+                else
+                    for _, candidate in ipairs(Players:GetPlayers()) do
+                        if candidate ~= selectedController and (botMode or candidate ~= player) then
+                            addMember(candidate)
+                        end
                     end
                 end
             end
             table.sort(members, function(a, b) return a.UserId < b.UserId end)
+            return members
+        end
+
+        -- Bots that picked this player as controller (seen from the controller side).
+        local function isBotMate(p)
+            for _, mate in ipairs(botRegistry(false) or {}) do
+                if mate == p then return true end
+            end
+            return false
+        end
+
+        -- Sticky formation slots: a bot keeps the slot it was given; a new bot takes the
+        -- lowest free slot and nobody else moves. A slot is freed when its player leaves.
+        local slotMemory = {}
+        local function stickySlotFor(p)
+            for uid in pairs(slotMemory) do
+                if not Players:GetPlayerByUserId(uid) then slotMemory[uid] = nil end
+            end
+            local used = {}
+            for _, s in pairs(slotMemory) do used[s] = true end
+            for _, m in ipairs(botMemberList()) do
+                if not slotMemory[m.UserId] then
+                    for s = 1, 6 do
+                        if not used[s] then
+                            slotMemory[m.UserId] = s
+                            used[s] = true
+                            break
+                        end
+                    end
+                end
+            end
+            return slotMemory[p.UserId]
+        end
+
+        local function activeSlot()
+            if slotManuallySelected then return botSlot end
+            return stickySlotFor(player) or ((player.UserId % 6) + 1)
+        end
+        -- Stable bot numbering: UserId-sorted index inside the shared bot member set.
+        -- Every client computes the same numbers, so ".kill ahmet 1,2,3" means the
+        -- same bots everywhere. Used by the command gate and the Bot ID ESP.
+        local function botTaskNumber(p)
+            p = p or player
+            local members = botMemberList()
             for i, candidate in ipairs(members) do
                 if candidate == p then return i, #members end
             end
@@ -17855,14 +17915,15 @@ do
         task.spawn(function()
             while true do
                 task.wait(0.5)
+                botRegistry(false)
                 local on = BotMenuAPI and BotMenuAPI.botIdEspOn
                 for _, p in ipairs(Players:GetPlayers()) do
                     local char = p.Character
                     local head = char and char:FindFirstChild("Head")
                     local bb = head and head:FindFirstChild("VALKYRIE_BotIdEsp")
-                    -- tag only real bots: accounts registered with ".bots" (roster set).
-                    -- Nobody gets a tag before a roster exists, and the controller never does.
-                    local isBot = rosterConfigured and listenerRoster[p.UserId] == true and p ~= selectedController
+                    -- tag bots only: accounts in the .bots roster, or bots that picked
+                    -- this player as controller. The controller itself is never tagged.
+                    local isBot = p ~= player and p ~= selectedController and (listenerRoster[p.UserId] == true or isBotMate(p))
                     local no = on and isBot and botTaskNumber(p) or nil
                     if no then
                         if not bb then
@@ -17897,8 +17958,6 @@ do
             -- players and each other, which kept them moving. Each bot keeps its own
             -- numbered slot (same numbering on every client via botTaskNumber).
             if slotManuallySelected then return botSlot end
-            local number = botTaskNumber(player)
-            if number then return ((number - 1) % 6) + 1 end
             return activeSlot()
         end
         local function formationOffset(slot)
