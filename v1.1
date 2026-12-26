@@ -18172,32 +18172,17 @@ do
             return false
         end
 
-        -- Sticky formation slots: a bot keeps the slot it was given; a new bot takes the
-        -- lowest free slot and nobody else moves. A slot is freed when its player leaves.
-        local slotMemory = {}
-        local function stickySlotFor(p)
-            for uid in pairs(slotMemory) do
-                if not Players:GetPlayerByUserId(uid) then slotMemory[uid] = nil end
-            end
-            local used = {}
-            for _, s in pairs(slotMemory) do used[s] = true end
-            for _, m in ipairs(botMemberList()) do
-                if not slotMemory[m.UserId] then
-                    for s = 1, 6 do
-                        if not used[s] then
-                            slotMemory[m.UserId] = s
-                            used[s] = true
-                            break
-                        end
-                    end
-                end
-            end
-            return slotMemory[p.UserId]
-        end
-
+        -- Auto formation (the layout the bots had before): the rank is the bot's place in
+        -- the sorted bot member set and the count is how many bots there are, so the
+        -- layout is spread out for the current bot count.
         local function activeRank()
             if slotManuallySelected then return botSlot, 6 end
-            return stickySlotFor(player) or ((player.UserId % 6) + 1), 6
+            local members = botMemberList()
+            for i, candidate in ipairs(members) do
+                if candidate == player then return i, #members end
+            end
+            local total = math.max(#members, 1)
+            return ((player.UserId % total) + 1), total
         end
         -- Stable bot numbering: UserId-sorted index inside the shared bot member set.
         -- Every client computes the same numbers, so ".kill ahmet 1,2,3" means the
@@ -19447,7 +19432,7 @@ do
                 botExtras.loopHomeMode = "bring"
                 protectedPlayer, botLeader, botFollowing = nil, sender, true
                 botAttackTarget, autoDefend, botOrbit = nil, false, false
-                formationIndex, formationSpacing = 1, 4
+                formationIndex, formationSpacing = 1, 3
                 local root = char and char:FindFirstChild("HumanoidRootPart")
                 local leaderRoot = sender.Character and sender.Character:FindFirstChild("HumanoidRootPart")
                 if root and leaderRoot and not botIsCriminalShielded() then root.CFrame = leaderRoot.CFrame * formationOffset(collisionFreeSlot(leaderRoot)) end
