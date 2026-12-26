@@ -22267,7 +22267,7 @@ Controls.GunNoSpread = Tabs.Weapons:Toggle({
 })
 
 Controls.GunFullAuto = Tabs.Weapons:Toggle({
-    Title = "Full Auto",
+    Title = "Automatic Fire",
     Parent = "Gun Mods",
     Value = false,
     Callback = function(State)
@@ -22640,15 +22640,6 @@ Controls.SilentAimFOVRainbowSpeed = Tabs.Combat:Slider({
     Value = { Min = 1, Max = 10, Default = Settings.SilentAimFOVRainbowSpeed or 2 },
     Callback = function(Value)
         Settings.SilentAimFOVRainbowSpeed = tonumber(Value) or 2
-    end
-})
-
-Controls.SilentAimFOVCenterDot = Tabs.Combat:Toggle({
-    Title = "FOV Center Dot",
-    Value = Settings.SilentAimFOVCenterDot == true,
-    Callback = function(State)
-        Settings.SilentAimFOVCenterDot = State
-        updateSilentAimFOV()
     end
 })
 
@@ -23554,23 +23545,6 @@ Controls.TriggerBotRange = Tabs.Combat:Slider({
     end,
 })
 
-Controls.ExpandReach = Tabs.Combat:Toggle({
-    Title = "Expand Reach",
-    Value = false,
-    Callback = function(State)
-        if ExpandReach and ExpandReach.Set then ExpandReach.Set(State) end
-    end,
-})
-
-Controls.ExpandReachSize = Tabs.Combat:Slider({
-    Title = "Hitbox Size",
-    Parent = "Expand Reach",
-    Value = { Min = 5, Max = 50, Default = 15 },
-    Callback = function(Value)
-        if ExpandReach and ExpandReach.SetSize then ExpandReach.SetSize(Value) end
-    end,
-})
-
 
 
 Tabs.Combat:Section({ Title = "Kill & Arrest" })
@@ -24414,21 +24388,9 @@ Controls.CarFly = Tabs.Vehicles:Toggle({ Title = "Car Fly", Icon = "carfly", Val
 
 Controls.CarFlySpeed = Tabs.Vehicles:Slider({ Title = "Car Fly Speed", Parent = "Car Fly", Value = { Min = 20, Max = 1000, Default = 120 }, Callback = function(Value) Settings.CarFlySpeed = tonumber(Value) or 120 end })
 
-Controls.CarTelekinesis = Tabs.Vehicles:Toggle({ Title = "Car Telekinesis", Icon = "cartelekinesis", Value = false, Callback = function(State) Settings.CarTelekinesis = State updateCarTelekinesis() end })
-
-Controls.CarThrowForce = Tabs.Vehicles:Slider({ Title = "Throw Force", Parent = "Car Telekinesis", Value = { Min = 50, Max = 1000, Default = 220 }, Callback = function(Value) Settings.CarThrowForce = tonumber(Value) or 220 end })
-
 Controls.CarHighlight = Tabs.Vehicles:Toggle({ Title = "Car Neon Highlight", Icon = "carneon", Value = false, Callback = function(State) Settings.CarHighlight = State VehicleExtras.Update() end })
 
 Controls.CarHighlightMode = Tabs.Vehicles:Dropdown({ Title = "Highlight Style", Parent = "Car Neon Highlight", Values = { "RGB Rainbow", "Red Neon", "Cyber Cyan", "Crimson Pulse" }, Value = "RGB Rainbow", Callback = function(Value) Settings.CarHighlightMode = Value or "RGB Rainbow" end })
-
-Controls.CarTornado = Tabs.Vehicles:Toggle({ Title = "Car Tornado", Icon = "cartornado", Value = false, Callback = function(State) Settings.CarTornado = State VehicleExtras.Update() end })
-
-Controls.CarTornadoRadius = Tabs.Vehicles:Slider({ Title = "Tornado Radius", Parent = "Car Tornado", Value = { Min = 14, Max = 75, Default = 28 }, Callback = function(Value) Settings.CarTornadoRadius = tonumber(Value) or 28 end })
-
-Controls.CarTornadoSpeed = Tabs.Vehicles:Slider({ Title = "Tornado Speed", Parent = "Car Tornado", Value = { Min = 1, Max = 8, Default = 2.5 }, Callback = function(Value) Settings.CarTornadoSpeed = tonumber(Value) or 2.5 end })
-
-Controls.AutoPilot = Tabs.Vehicles:Toggle({ Title = "Auto Pilot", Value = false, Callback = function(State) AutoPilot.Set(State) end })
 
 Tabs.Vehicles:Section({ Title = "Vehicle Cosmetics & Audio" })
 
@@ -25322,20 +25284,6 @@ end)()
         end,
     })
 
-    Tabs.Configs:Section({ Title = "Built-in Presets" })
-    for _, presetInfo in ipairs({
-        { "default", "Default (All Off)", "Restores standard movement and disables combat and visual extras." },
-        { "legit",   "Legit (Medium)",    "Adds Silent Aim with wall and team checks, plus ESP and an ammo HUD." },
-        { "rage",    "Rage (Hardcore)",   "Boosts movement and enables Gun Mods, Spinbot, and Fullbright." },
-    }) do
-        Tabs.Configs:Button({
-            Title = presetInfo[2],
-            ButtonText = "Load",
-            Callback = function()
-                loadConfigByName(presetInfo[1])
-            end,
-        })
-    end
 end)()
 
 Tabs.Configs:Section({ Title = "VALKYRIE Control" })
