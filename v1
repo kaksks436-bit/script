@@ -17860,7 +17860,10 @@ do
                     local char = p.Character
                     local head = char and char:FindFirstChild("Head")
                     local bb = head and head:FindFirstChild("VALKYRIE_BotIdEsp")
-                    local no = on and botTaskNumber(p) or nil
+                    -- tag only real bots: accounts registered with ".bots" (roster set).
+                    -- Nobody gets a tag before a roster exists, and the controller never does.
+                    local isBot = rosterConfigured and listenerRoster[p.UserId] == true and p ~= selectedController
+                    local no = on and isBot and botTaskNumber(p) or nil
                     if no then
                         if not bb then
                             bb = Instance.new("BillboardGui")
