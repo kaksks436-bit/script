@@ -24792,11 +24792,25 @@ Settings.AdminValkyrie = (function()
         log("Unknown command: " .. cmd .. "  (type ;cmds)")
     end
 
+    local setEnabledRef
     local function buildGui()
         local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 5)
         if not playerGui then return end
         local old = playerGui:FindFirstChild("VALKYRIE_AdminValkyrie")
         if old then old:Destroy() end
+
+        local C = {
+            window = Color3.fromRGB(20, 20, 20),
+            panel = Color3.fromRGB(14, 10, 12),
+            card = Color3.fromRGB(35, 35, 35),
+            hover = Color3.fromRGB(55, 23, 27),
+            border = Color3.fromRGB(60, 60, 60),
+            text = Color3.fromRGB(235, 225, 225),
+            muted = Color3.fromRGB(165, 150, 152),
+            accent = Color3.fromRGB(200, 25, 35),
+            recess = Color3.fromRGB(25, 25, 25),
+        }
+
         screenGui = Instance.new("ScreenGui")
         screenGui.Name = "VALKYRIE_AdminValkyrie"
         screenGui.ResetOnSpawn = false
@@ -24804,20 +24818,165 @@ Settings.AdminValkyrie = (function()
         screenGui.DisplayOrder = 120
         screenGui.Parent = playerGui
 
+        local function corner(obj, r)
+            local c = Instance.new("UICorner")
+            c.CornerRadius = UDim.new(0, r)
+            c.Parent = obj
+        end
+
+        local panel = Instance.new("Frame")
+        panel.Name = "AdminPanel"
+        panel.Position = UDim2.fromOffset(20, 120)
+        panel.Size = UDim2.fromOffset(470, 380)
+        panel.BackgroundColor3 = C.window
+        panel.BorderSizePixel = 0
+        panel.Parent = screenGui
+        corner(panel, 6)
+        local stroke = Instance.new("UIStroke")
+        stroke.Color = C.border
+        stroke.Thickness = 1
+        stroke.Parent = panel
+
+        local titleBar = Instance.new("Frame")
+        titleBar.Name = "TitleBar"
+        titleBar.Size = UDim2.new(1, 0, 0, 30)
+        titleBar.BackgroundColor3 = C.panel
+        titleBar.BorderSizePixel = 0
+        titleBar.Parent = panel
+        corner(titleBar, 6)
+        local accentBar = Instance.new("Frame")
+        accentBar.Size = UDim2.fromOffset(3, 16)
+        accentBar.Position = UDim2.fromOffset(10, 7)
+        accentBar.BackgroundColor3 = C.accent
+        accentBar.BorderSizePixel = 0
+        accentBar.Parent = titleBar
+        local titleLbl = Instance.new("TextLabel")
+        titleLbl.Size = UDim2.new(1, -60, 1, 0)
+        titleLbl.Position = UDim2.fromOffset(20, 0)
+        titleLbl.BackgroundTransparency = 1
+        titleLbl.Text = "ADMIN VALKYRIE"
+        titleLbl.Font = Enum.Font.GothamBold
+        titleLbl.TextSize = 13
+        titleLbl.TextColor3 = C.silver or Color3.new(1, 1, 1)
+        titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+        titleLbl.Parent = titleBar
+        local closeBtn = Instance.new("TextButton")
+        closeBtn.Size = UDim2.fromOffset(26, 22)
+        closeBtn.Position = UDim2.new(1, -32, 0, 4)
+        closeBtn.BackgroundColor3 = C.card
+        closeBtn.BorderSizePixel = 0
+        closeBtn.Text = "X"
+        closeBtn.Font = Enum.Font.GothamBold
+        closeBtn.TextSize = 12
+        closeBtn.TextColor3 = C.text
+        closeBtn.Parent = titleBar
+        corner(closeBtn, 4)
+        closeBtn.Activated:Connect(function() setEnabledRef(false) end)
+
+        -- drag by the title bar
+        local dragging, dragStart, startPos = false, nil, nil
+        titleBar.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                dragging = true
+                dragStart = input.Position
+                startPos = panel.Position
+                input.Changed:Connect(function()
+                    if input.UserInputState == Enum.UserInputState.End then dragging = false end
+                end)
+            end
+        end)
+        UserInputService.InputChanged:Connect(function(input)
+            if not dragging or not panel.Parent then return end
+            if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+                local d = input.Position - dragStart
+                panel.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+            end
+        end)
+
+        -- target row
+        local targetBox = Instance.new("TextBox")
+        targetBox.Name = "TargetBox"
+        targetBox.Size = UDim2.fromOffset(300, 28)
+        targetBox.Position = UDim2.fromOffset(10, 38)
+        targetBox.BackgroundColor3 = C.recess
+        targetBox.BorderSizePixel = 0
+        targetBox.Text = ""
+        targetBox.PlaceholderText = "target player name"
+        targetBox.PlaceholderColor3 = C.muted
+        targetBox.TextColor3 = C.text
+        targetBox.Font = Enum.Font.Code
+        targetBox.TextSize = 13
+        targetBox.ClearTextOnFocus = false
+        targetBox.Parent = panel
+        corner(targetBox, 4)
+
+        local function currentTarget()
+            local t = (targetBox.Text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+            if t == "" then
+                log("Enter a player name in the target box first")
+                return nil
+            end
+            return t
+        end
+
+        local function makeButton(text, pos, size, onClick, accent)
+            local b = Instance.new("TextButton")
+            b.Size = size
+            b.Position = pos
+            b.BackgroundColor3 = accent and C.accent or C.card
+            b.BorderSizePixel = 0
+            b.Text = text
+            b.Font = Enum.Font.GothamBold
+            b.TextSize = 12
+            b.TextColor3 = C.text
+            b.AutoButtonColor = true
+            b.Parent = panel
+            corner(b, 4)
+            b.Activated:Connect(function()
+                local ok, err = pcall(onClick)
+                if not ok then log("error: " .. tostring(err)) end
+            end)
+            return b
+        end
+
+        makeButton("Stop All", UDim2.fromOffset(320, 38), UDim2.fromOffset(140, 28), function()
+            for _, fn in ipairs({ stopKill, stopLoopKill, stopView, stopHvh, stopFling, stopKick, stopArrest }) do
+                pcall(fn)
+            end
+            log("All admin actions stopped")
+        end, false)
+
+        -- action grid (name -> command), 4 per row
+        local actions = { "kill", "loopkill", "view", "hvh", "fling", "kick", "arrest" }
+        for i, cmd in ipairs(actions) do
+            local col = (i - 1) % 4
+            local row = math.floor((i - 1) / 4)
+            makeButton(cmd, UDim2.fromOffset(10 + col * 110, 76 + row * 33), UDim2.fromOffset(105, 28), function()
+                local name = currentTarget()
+                if name then task.spawn(runCommand, cmd .. " " .. name) end
+            end, false)
+        end
+        makeButton("un-target", UDim2.fromOffset(10 + 3 * 110, 76 + 33), UDim2.fromOffset(105, 28), function()
+            for _, fn in ipairs({ stopKill, stopLoopKill, stopView, stopHvh, stopFling, stopKick, stopArrest }) do
+                pcall(fn)
+            end
+            log("Target actions stopped")
+        end, false)
+
+        -- log
         consoleScroll = Instance.new("ScrollingFrame")
         consoleScroll.Name = "AdminConsoleScroll"
-        consoleScroll.AnchorPoint = Vector2.new(0, 1)
-        consoleScroll.Position = UDim2.new(0, 10, 1, -46)
-        consoleScroll.Size = UDim2.fromOffset(430, 148)
-        consoleScroll.BackgroundColor3 = Color3.fromRGB(12, 10, 18)
-        consoleScroll.BackgroundTransparency = 0.25
+        consoleScroll.Position = UDim2.fromOffset(10, 144)
+        consoleScroll.Size = UDim2.fromOffset(450, 190)
+        consoleScroll.BackgroundColor3 = C.recess
         consoleScroll.BorderSizePixel = 0
         consoleScroll.ScrollBarThickness = 4
-        consoleScroll.ScrollBarImageColor3 = Color3.fromRGB(1, 244, 253)
+        consoleScroll.ScrollBarImageColor3 = C.accent
         consoleScroll.ScrollingDirection = Enum.ScrollingDirection.Y
         consoleScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
         consoleScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-        consoleScroll.Parent = screenGui
+        consoleScroll.Parent = panel
+        corner(consoleScroll, 4)
 
         local consolePad = Instance.new("UIPadding")
         consolePad.PaddingTop = UDim.new(0, 4)
@@ -24831,7 +24990,7 @@ Settings.AdminValkyrie = (function()
         consoleLabel.Size = UDim2.new(1, -4, 0, 0)
         consoleLabel.AutomaticSize = Enum.AutomaticSize.Y
         consoleLabel.BackgroundTransparency = 1
-        consoleLabel.TextColor3 = Color3.fromRGB(180, 255, 200)
+        consoleLabel.TextColor3 = Color3.fromRGB(200, 235, 205)
         consoleLabel.Font = Enum.Font.Code
         consoleLabel.TextSize = 12
         consoleLabel.TextXAlignment = Enum.TextXAlignment.Left
@@ -24841,20 +25000,22 @@ Settings.AdminValkyrie = (function()
         consoleLabel.Parent = consoleScroll
         renderLog()
 
+        -- command input
         inputBox = Instance.new("TextBox")
         inputBox.Name = "AdminCmdBar"
-        inputBox.AnchorPoint = Vector2.new(0, 1)
-        inputBox.Position = UDim2.new(0, 10, 1, -10)
-        inputBox.Size = UDim2.fromOffset(430, 30)
-        inputBox.BackgroundColor3 = Color3.fromRGB(18, 14, 28)
-        inputBox.TextColor3 = Color3.fromRGB(230, 230, 240)
+        inputBox.Position = UDim2.new(0, 10, 1, -38)
+        inputBox.Size = UDim2.new(1, -20, 0, 28)
+        inputBox.BackgroundColor3 = C.recess
+        inputBox.BorderSizePixel = 0
+        inputBox.TextColor3 = C.text
         inputBox.PlaceholderText = ";command   |   ;cmds for help"
-        inputBox.PlaceholderColor3 = Color3.fromRGB(120, 110, 140)
+        inputBox.PlaceholderColor3 = C.muted
         inputBox.Font = Enum.Font.Code
-        inputBox.TextSize = 14
+        inputBox.TextSize = 13
         inputBox.ClearTextOnFocus = false
         inputBox.Text = ""
-        inputBox.Parent = screenGui
+        inputBox.Parent = panel
+        corner(inputBox, 4)
         inputBox.FocusLost:Connect(function(enter)
             if enter and inputBox.Text ~= "" then
                 local text = inputBox.Text
@@ -24890,6 +25051,7 @@ Settings.AdminValkyrie = (function()
         log("Admin Valkyrie loaded - ;cmds for commands")
         return true
     end
+    setEnabledRef = setEnabled
 
     return {
         Set = setEnabled,
