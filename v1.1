@@ -4608,26 +4608,11 @@ local WeaponHUD = (function()
     end
     return {
         Update = function()
-            local char = LocalPlayer.Character
-            local tool = char and char:FindFirstChildOfClass("Tool")
-            local cur, magMax, resText = nil, nil, "Inf"
-            local needState = tool and isGun(tool) and (Settings.AmmoHUD ~= false or Settings.ReloadHUD ~= false)
-            if needState then
-                if Settings.AmmoHUD ~= false then pcall(hideDefaultAmmo) end
-                cur, magMax, resText = readAmmoState(tool)
-            end
-            if Settings.ReloadHUD ~= false then
-                pcall(updateReload, tool, cur)
-            else
-                activeReloadTool = nil
-                if reloadFrame then reloadFrame.Visible = false end
-            end
-            if Settings.AmmoHUD ~= false then
-                pcall(updateAmmo, tool, cur or 0, magMax or 1, resText)
-            else
-                if ammoFrame then ammoFrame.Visible = false end
-                pcall(restoreDefaultAmmo)
-            end
+            -- Custom ammo / reload HUD removed: nothing is drawn, the default game HUD is left alone.
+            -- Reload tracking (reloadStates, arrest cooldown) still runs in the background.
+            if ammoFrame then ammoFrame.Visible = false end
+            if reloadFrame then reloadFrame.Visible = false end
+            activeReloadTool = nil
         end,
         Unload = function()
             table.clear(reloadStates)
