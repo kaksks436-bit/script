@@ -7107,7 +7107,6 @@ local VisualExtras = (function()
                                 if damagedByUs then
                                     lastKillAt = now
                                     lastHitAt = now
-                                    pcall(function() if VALKYRIEPlayKillSound then VALKYRIEPlayKillSound() end end)
                                     if Settings.KillScreenFx and VK_KillGlow then
                                         local svk = _VALKYRIE_ShotVictim
                                         local ctag = hum:FindFirstChild("creator")
@@ -8700,6 +8699,28 @@ Settings.AutoHvH = (function()
     }
 end)()
 
+local function pulseStyleColors(t)
+    local style = Settings.RainbowPulseStyle or "Rainbow"
+    if style == "Ocean" then
+        local h = 0.55 + 0.05 * math.sin(t * 2)
+        return Color3.fromHSV(h, 0.9, 1), Color3.fromHSV(h + 0.08, 0.7, 1)
+    elseif style == "Fire" then
+        local h = 0.02 + 0.06 * (0.5 + 0.5 * math.sin(t * 4))
+        return Color3.fromHSV(h, 1, 1), Color3.fromHSV(0.1, 1, 1)
+    elseif style == "Mint" then
+        local h = 0.4 + 0.06 * math.sin(t * 1.5)
+        return Color3.fromHSV(h, 0.8, 1), Color3.fromHSV(h - 0.05, 0.5, 1)
+    elseif style == "Violet" then
+        local h = 0.76 + 0.08 * math.sin(t * 1.2)
+        return Color3.fromHSV(h, 0.85, 1), Color3.fromHSV(h + 0.06, 0.6, 1)
+    elseif style == "Pulse White" then
+        local v = 0.55 + 0.45 * (0.5 + 0.5 * math.sin(t * 3))
+        return Color3.new(v, v, v), Color3.new(1, 1, 1)
+    end
+    local hue = (t * 0.3) % 1
+    return Color3.fromHSV(hue, 1, 1), Color3.fromHSV((hue + 0.1) % 1, 1, 1)
+end
+
 Settings.RainbowPulse = (function()
     local Enabled = false
     local hl = nil
@@ -8742,9 +8763,9 @@ Settings.RainbowPulse = (function()
                 if not hl or hl.Parent ~= char then attach() end
                 if hl then
                     pcall(function()
-                        local hue = (os.clock() * 0.3) % 1
-                        hl.FillColor = Color3.fromHSV(hue, 1, 1)
-                        hl.OutlineColor = Color3.fromHSV((hue + 0.1) % 1, 1, 1)
+                        local fill, outline = pulseStyleColors(os.clock())
+                        hl.FillColor = fill
+                        hl.OutlineColor = outline
                     end)
                 end
             end)
@@ -18428,7 +18449,7 @@ do
             {".stage", "teleport bots to stage coordinates", "llevar bots a las coordenadas del escenario", "téléporter les bots aux coordonnées de scène", "ステージ座標へ転送", "传送机器人至舞台坐标", "Bots zu Bühnenkoordinaten teleportieren"},
             {".follow", "follow controller", "seguir al controlador", "suivre le contrôleur", "操作する人についていく", "跟随控制者", "Steuerndem folgen"},
             {".follow username", "follow that player", "seguir a ese jugador", "suivre ce joueur", "そのプレイヤーについていく", "跟随该玩家", "Diesem Spieler folgen"},
-            {".kick / .forcekick username", "one bot force kicks that user", "un solo bot expulsa a ese jugador", "un bot expulse de force ce joueur", "1人のbotがそのプレイヤーを強制キック", "一个机器人强制踢出该玩家", "ein Bot kickt diesen Spieler gewaltsam"},
+            {".kick username", "one bot kicks that user", "un solo bot expulsa a ese jugador", "un bot expulse de force ce joueur", "1人のbotがそのプレイヤーを強制キック", "一个机器人强制踢出该玩家", "ein Bot kickt diesen Spieler gewaltsam"},
             {".fling username", "one bot fling cars that user until .stop", "un solo bot lanza coches a ese jugador hasta .stop", "un bot lance des voitures sur ce joueur jusqu'à .stop", "1人のbotがそのプレイヤーに車を衝突（.stopまで）", "一个机器人用车撞击该玩家直到 .stop", "ein Bot wirft Autos auf diesen Spieler bis .stop"},
             {".revenge [users]", "defend these players (comma = many, no arg = list)", "defender a estos jugadores (coma = varios, sin arg = lista)", "défendre ces joueurs (virgule = plusieurs, sans arg = liste)", "これらのプレイヤーを守る（カンマで複数、引数なしで一覧）", "保护这些玩家（逗号=多个，无参数=列表）", "diese Spieler verteidigen (Komma = mehrere, ohne Arg = Liste)"},
             {".revengebot", "toggle auto-revenge for crew + you (arrest/tase/punch/shot/kill)", "alternar venganza automática para el equipo y tú (arresto/puño/disparo/muerte)", "basculer la revanche auto pour l'équipe et vous (arrestation/taser/poing/tir/mort)", "クルー+自分への自動リベンジ切替（逮捕/テーザー/パンチ/射撃/殺害）", "切换小队+你的自动复仇（逮捕/电击/拳击/枪击/击杀）", "Auto-Rache für Crew + dich (Verhaftung/Taser/Schlag/Schuss/Tod) umschalten"},
@@ -18439,31 +18460,6 @@ do
             {".autohvh username", "hunt that player hit-and-run style", "cazar a ese jugador estilo golpe y huida", "chasser ce joueur en attaque-fuite", "そのプレイヤーをヒットアンドランで狙う", "对该玩家进行打了就跑式追猎", "Diesen Spieler im Hit-and-run-Stil jagen"},
             {".spin / .shake / .jump / .sit / .flip", "bot effects (un- stops)", "efectos de bot (un- detiene)", "effets de bot (un- arrête)", "ボット演出（un-で停止）", "机器人特效（un- 停止）", "Bot-Effekte (un- stoppt)"},
             {".spinbot [speed]", "cheat-style fast spinbot, speed 1-100 (un- stops)", "spinbot rápido estilo trampa, velocidad 1-100 (un- detiene)", "spinbot rapide type cheat, vitesse 1-100 (un- arrête)", "チート風高速スピンドット、速度1-100（un- で停止）", "作弊风格高速自旋，速度1-100（un- 停止）", "Schneller Cheat-Spinbot, Tempo 1-100 (un- stoppt)"},
-            {".circle / .line / .stack / .scatter", "formations around a player", "formaciones alrededor de un jugador", "formations autour d'un joueur", "プレイヤー周囲の隊列", "围绕玩家的队形", "Formationen um einen Spieler"},
-            {".trail / .rainbow / .neon", "glow trail and color-wave highlights", "estela brillante y brillos con olas de color", "traînée lumineuse et lueurs en vagues de couleur", "光の軌跡と虹色の波ハイライト", "光轨与彩色波浪高光", "Leuchtspur und Farbwellen-Highlights"},
-            {".sparkle / .fire / .smoke", "particle effects on bots", "efectos de partículas en los bots", "effets de particules sur les bots", "ボットにパーティクル演出", "机器人粒子特效", "Partikeleffekte auf Bots"},
-            {".ripple", "expanding wave rings around you", "anillos de onda expansivos a tu alrededor", "anneaux d'ondes qui s'étendent autour de toi", "あなたの周囲に広がる波の輪", "围绕你的扩散波环", "Sich ausbreitende Wellenringe um dich"},
-            {".pulse", "bots breathe in and out around you", "los bots laten acercándose y alejándose", "les bots respirent en s'éloignant et se rapprochant", "ボットが呼吸のように前後", "机器人如呼吸般聚散", "Bots atmen um dich herum"},
-            {".sine", "wavy sine movement around you", "movimiento ondulado sinusoidal", "mouvement ondulé en sinusoïde", "サイン波のように波打つ動き", "正弦波式波动移动", "Wellenförmige Sinusbewegung"},
-            {".stadium", "mexican wave: bots jump in sequence", "ola mexicana: los bots saltan en secuencia", "la vague : les bots sautent en séquence", "メキシカンウェーブ：順番にジャンプ", "墨西哥波浪：机器人依次跳跃", "Mexikanische Welle: Bots springen nacheinander"},
-            {".tornado", "bots spiral upward like a tornado", "los bots ascienden en espiral como tornado", "les bots montent en spirale comme une tornade", "竜巻のように螺旋上昇", "机器人如龙卷风螺旋上升", "Bots steigen wie ein Tornado spiralförmig auf"},
-            {".float", "gentle floating around you", "flotar suavemente a tu alrededor", "flotter doucement autour de toi", "あなたの周囲をふわふわ漂う", "在你周围轻柔漂浮", "Sanftes Schweben um dich"},
-            {".pendulum", "swing like a pendulum", "balanceo como péndulo", "balancement en pendule", "振り子のように揺れる", "如钟摆摆动", "Wie ein Pendel schwingen"},
-            {".bounce", "hop around while moving", "saltar mientras se mueven", "avancer en sautillant", "跳ねながら移動", "蹦跳着移动", "Hüpfend herumlaufen"},
-            {".bow", "everyone bows politely", "todos se inclinan cortésmente", "tout le monde s'incline poliment", "全員で礼をする", "全员鞠躬", "Alle verbeugen sich"},
-            {".domino", "bots tip over like dominoes", "los bots caen como fichas de dominó", "les bots tombent comme des dominos", "ドミノ倒しのように倒れる", "机器人如多米诺骨牌倒下", "Bots kippen wie Dominosteine"},
-            {".march", "march in rhythm around you", "marchar en ritmo alrededor de ti", "marcher en rythme autour de toi", "リズムよく行進", "绕你节奏行进", "Im Takt marschieren"},
-            {".applause", "clap-jump celebration", "celebración de saltos y aplausos", "célébration en sautillant", "ジャンプ拍手でお祝い", "跳跃鼓掌庆祝", "Jubel mit Hüpfen"},
-            {".crawl", "crawl around low", "gatear por el suelo", "ramper près du sol", "低く這って回る", "低身位爬行", "Am Boden kriechen"},
-            {".heart", "bots trace a heart outline", "los bots dibujan un corazón", "les bots dessinent un cœur", "ハートの形を描く", "机器人描出心形", "Bots zeichnen ein Herz"},
-            {".star", "bots trace a star outline", "los bots dibujan una estrella", "les bots dessinent une étoile", "星の形を描く", "机器人描出星形", "Bots zeichnen einen Stern"},
-            {".spiral", "spiral staircase around you", "escalera en espiral", "escalier en spirale", "螺旋階段", "螺旋阶梯", "Wendeltreppe um dich"},
-            {".stairs", "staircase formation", "formación de escalera", "formation en escalier", "階段の隊列", "阶梯队形", "Treppen-Formation"},
-            {".arrow [user]", "arrow pointing the way", "flecha que señala el camino", "flèche indiquant la direction", "進行方向を示す矢印", "指明方向的箭头", "Pfeil zeigt die Richtung"},
-            {".fan", "fan / arc formation", "formación de abanico", "formation en éventail", "扇形の隊列", "扇形队形", "Fächer-Formation"},
-            {".conga", "conga line behind you", "fila de conga detrás de ti", "conga derrière toi", "あなたの後ろのコンガライン", "身后康加舞队列", "Conga-Linie hinter dir"},
-            {".crowd", "dense crowd around you", "multitud densa a tu alrededor", "foule dense autour de toi", "あなたの周囲に密集", "密集人群环绕", "Dichte Menge um dich"},
-            {".scroll", "downward scrolling column", "columna que se desplaza hacia abajo", "colonne qui défile vers le bas", "下へスクロールする列", "向下滚动的队列", "Nach unten scrollende Spalte"},
             {".whitelist [user]", "bots never attack this player", "los bots nunca atacan a este jugador", "les bots n'attaquent jamais ce joueur", "このプレイヤーを攻撃しない", "机器人不攻击该玩家", "Bots greifen diesen Spieler nie an"},
             {".whitelistteam <team>", "bots never attack this team (inmates, guards, criminals)", "los bots nunca atacan a este equipo (inmates, guards, criminals)", "les bots n'attaquent jamais cette équipe (inmates, guards, criminals)", "このチームを攻撃しない", "机器人不攻击该队伍", "Bots greifen dieses Team nie an"},
             {".un<command>", "undo that command (unbring, unloopfollow, ...)", "deshacer ese comando (unbring, unloopfollow, ...)", "annuler cette commande (unbring, unloopfollow, ...)", "そのコマンドを解除 (unbring, unloopfollow, ...)", "撤销该命令 (unbring, unloopfollow, ...)", "diesen Befehl rückgängig machen (unbring, unloopfollow, ...)"},
@@ -19098,21 +19094,6 @@ do
                     botExtras.jumpMode = false
                 elseif base == "sit" then
                     if humanoid then humanoid.Sit = false end
-                elseif base == "circle" or base == "line" or base == "stack" or base == "scatter"
-                    or base == "heart" or base == "star" or base == "spiral" or base == "stairs" or base == "arrow"
-                    or base == "fan" or base == "conga" or base == "crowd" or base == "scroll" then
-                    botExtras.formationMode = nil
-                    botExtras.formationAnchor = nil
-                    botExtras.formationTarget = nil
-                elseif base == "trail" or base == "rainbow" or base == "neon" or base == "sparkle" or base == "fire" or base == "smoke" then
-                    botExtras.fxFlags[base] = false
-                    clearBotFx()
-                    ensureBotFx()
-                elseif base == "ripple" or base == "pulse" or base == "sine" or base == "stadium" or base == "tornado"
-                    or base == "float" or base == "pendulum" or base == "bounce" then
-                    if botExtras.waveMode == base then botExtras.waveMode = nil end
-                elseif base == "bow" or base == "domino" or base == "march" or base == "applause" or base == "crawl" then
-                    botExtras.reactMode = nil
                 elseif base == "whitelist" then
                     if argument == "" then
                         table.clear(botWhitelistIds)
@@ -19320,63 +19301,6 @@ do
                         task.wait(0.02)
                     end
                 end)
-            elseif command == "trail" or command == "rainbow" or command == "neon" or command == "sparkle" or command == "fire" or command == "smoke" then
-                botExtras.fxFlags[command] = true
-                ensureBotFx()
-            elseif command == "ripple" or command == "pulse" or command == "sine" or command == "stadium" or command == "tornado" or command == "float" or command == "pendulum" or command == "bounce" then
-                local target = (argument == "") and sender or findCommandPlayer(argument)
-                botExtras.formationAnchor = target or botExtras.formationAnchor or sender
-                stopProtectMonitoring()
-                protectedPlayer, botLeader, botFollowing = nil, nil, false
-                botAttackTarget, autoDefend, botOrbit = nil, false, false
-                loopAttackTarget = nil
-                botExtras.autoHvhTarget = nil
-                botExtras.loopHomeTarget = nil
-                botExtras.waveMode = command
-                botExtras.reactMode = nil
-            elseif command == "bow" or command == "domino" then
-                local target = (argument == "") and sender or findCommandPlayer(argument)
-                botExtras.formationAnchor = target or botExtras.formationAnchor or sender
-                stopProtectMonitoring()
-                protectedPlayer, botLeader, botFollowing = nil, nil, false
-                botAttackTarget, autoDefend, botOrbit = nil, false, false
-                loopAttackTarget = nil
-                botExtras.autoHvhTarget = nil
-                botExtras.loopHomeTarget = nil
-                botExtras.reactMode = command
-                botExtras.reactStart = os.clock()
-                botExtras.reactUntil = os.clock() + 2.6
-            elseif command == "march" or command == "applause" or command == "crawl" then
-                local target = (argument == "") and sender or findCommandPlayer(argument)
-                botExtras.formationAnchor = target or botExtras.formationAnchor or sender
-                stopProtectMonitoring()
-                protectedPlayer, botLeader, botFollowing = nil, nil, false
-                botAttackTarget, autoDefend, botOrbit = nil, false, false
-                loopAttackTarget = nil
-                botExtras.autoHvhTarget = nil
-                botExtras.loopHomeTarget = nil
-                botExtras.reactMode = command
-                botExtras.reactStart = os.clock()
-                botExtras.reactUntil = 1e12
-            elseif command == "circle" or command == "line" or command == "stack" or command == "scatter"
-                or command == "heart" or command == "star" or command == "spiral" or command == "stairs" or command == "arrow"
-                or command == "fan" or command == "conga" or command == "crowd" or command == "scroll" then
-                local target = (argument == "") and sender or findCommandPlayer(argument)
-                if target then
-                stopProtectMonitoring()
-                protectedPlayer, botLeader, botFollowing = nil, nil, false
-                botAttackTarget, autoDefend, botOrbit = nil, false, false
-                loopAttackTarget = nil
-                botExtras.autoHvhTarget = nil
-                botExtras.loopHomeTarget = nil
-                    botExtras.formationMode = command
-                    if command == "arrow" and argument ~= "" then
-                        botExtras.formationAnchor = sender or player
-                        botExtras.formationTarget = target
-                    else
-                        botExtras.formationAnchor = target
-                    end
-                end
             elseif command == "whitelist" then
                 local target = findCommandPlayer(argument)
                 if target then
@@ -21568,6 +21492,8 @@ local CheatDetectorCtl = (function()
         flags[id][flagType] = (flags[id][flagType] or 0) + 1
         if flags[id][flagType] > limit then
             flagged[id] = true
+            VALKYRIE_CheaterIds = VALKYRIE_CheaterIds or {}
+            VALKYRIE_CheaterIds[id] = true
             local message = "This player may be cheating! (" .. flagType .. "): " .. plr.Name
             warn("[CheatDetector] " .. message)
             pcall(function() UI:Notify({ Title = "Cheat Detector", Content = message, Duration = 5, Type = "warn" }) end)
@@ -21930,6 +21856,40 @@ Controls.AlwaysSprint = Tabs.Player:Toggle({
     end,
 })
 
+Tabs.Player:Section({ Title = "Safety Protections" })
+
+Controls.AntiArrest = Tabs.Player:Toggle({ Title = "Anti-Arrest", Value = Settings.AntiArrest == true, Callback = function(State) Settings.AntiArrest = State SafetyProtections.Set("AntiArrest", State) end })
+
+Controls.AntiVoid = Tabs.Player:Toggle({ Title = "Anti-Void", Value = Settings.AntiVoid == true, Callback = function(State) Settings.AntiVoid = State SafetyProtections.Set("AntiVoid", State) end })
+
+Controls.AntiSitBring = Tabs.Player:Toggle({ Title = "Anti-Sit / Bring", Value = Settings.AntiSitBring == true, Callback = function(State) Settings.AntiSitBring = State SafetyProtections.Set("AntiSitBring", State) end })
+
+Controls.AntiElectricFence = Tabs.Player:Toggle({ Title = "Godmode Fence", Value = Settings.AntiElectricFence == true, Callback = function(State) Settings.AntiElectricFence = State SafetyProtections.Set("AntiElectricFence", State) end })
+
+Controls.AntiSkyBarrier = Tabs.Player:Toggle({ Title = "Anti-Sky Barrier", Value = Settings.AntiSkyBarrier == true, Callback = function(State) Settings.AntiSkyBarrier = State SafetyProtections.Set("AntiSkyBarrier", State) end })
+
+Controls.AntiKick = Tabs.Player:Toggle({ Title = "Anti-Kick", Value = Settings.AntiKick == true, Callback = function(State) Settings.AntiKick = State SafetyProtections.Set("AntiKick", State) end })
+
+Controls.AntiInvis = Tabs.Player:Toggle({ Title = "Anti-Invis", Value = true, Callback = function(State) AntiInvis.Set(State) end })
+
+Controls.TaseBypass = Tabs.Player:Toggle({ Title = "Tase Bypass", Value = true, Callback = function(State) Settings.TaseBypass = State TaseBypassCtl.Set(State) end })
+
+Controls.RiotShieldWallbang = Tabs.Player:Toggle({
+    Title = "Riot Shield Bypass",
+    Value = Settings.RiotShieldWallbang == true,
+    Callback = function(State)
+        Settings.RiotShieldWallbang = State
+        RiotShieldWallbang.Set(State)
+    end,
+})
+        ;(function()
+            -- default-on safety toggles at startup (user can turn them off)
+            for _, name in ipairs({ "AntiVoid", "AntiElectricFence", "AntiSkyBarrier", "AntiKick", "AntiInvis", "TaseBypass" }) do
+                local control = Controls[name]
+                if control and control.Set then control:Set(true) end
+            end
+        end)()
+
 Tabs.Player:Section({ Title = "Spinbot" })
 
 Controls.Spinbot = Tabs.Player:Toggle({ Title = "Spinbot", Value = false, Callback = function(State) Settings.Spinbot = State updateSpinbot() end })
@@ -21970,40 +21930,6 @@ Controls.AutoCriminal = Tabs.Player:Toggle({ Title = "Auto Criminal", Value = fa
 Controls.AntiAFK = Tabs.Player:Toggle({ Title = "Anti-AFK", Value = Settings.AntiAFK, Callback = function(State) Settings.AntiAFK = State end })
 
 Controls.AntiFling = Tabs.Player:Toggle({ Title = "Anti-Fling", Value = Settings.AntiFling == true, Callback = function(State) Settings.AntiFling = State updateAntiFling() end })
-
-Tabs.Player:Section({ Title = "Safety Protections" })
-
-Controls.AntiArrest = Tabs.Player:Toggle({ Title = "Anti-Arrest", Value = Settings.AntiArrest == true, Callback = function(State) Settings.AntiArrest = State SafetyProtections.Set("AntiArrest", State) end })
-
-Controls.AntiVoid = Tabs.Player:Toggle({ Title = "Anti-Void", Value = Settings.AntiVoid == true, Callback = function(State) Settings.AntiVoid = State SafetyProtections.Set("AntiVoid", State) end })
-
-Controls.AntiSitBring = Tabs.Player:Toggle({ Title = "Anti-Sit / Bring", Value = Settings.AntiSitBring == true, Callback = function(State) Settings.AntiSitBring = State SafetyProtections.Set("AntiSitBring", State) end })
-
-Controls.AntiElectricFence = Tabs.Player:Toggle({ Title = "Godmode Fence", Value = Settings.AntiElectricFence == true, Callback = function(State) Settings.AntiElectricFence = State SafetyProtections.Set("AntiElectricFence", State) end })
-
-Controls.AntiSkyBarrier = Tabs.Player:Toggle({ Title = "Anti-Sky Barrier", Value = Settings.AntiSkyBarrier == true, Callback = function(State) Settings.AntiSkyBarrier = State SafetyProtections.Set("AntiSkyBarrier", State) end })
-
-Controls.AntiKick = Tabs.Player:Toggle({ Title = "Anti-Kick", Value = Settings.AntiKick == true, Callback = function(State) Settings.AntiKick = State SafetyProtections.Set("AntiKick", State) end })
-
-Controls.AntiInvis = Tabs.Player:Toggle({ Title = "Anti-Invis", Value = true, Callback = function(State) AntiInvis.Set(State) end })
-
-Controls.TaseBypass = Tabs.Player:Toggle({ Title = "Tase Bypass", Value = true, Callback = function(State) Settings.TaseBypass = State TaseBypassCtl.Set(State) end })
-
-Controls.RiotShieldWallbang = Tabs.Player:Toggle({
-    Title = "Riot Shield Bypass",
-    Value = Settings.RiotShieldWallbang == true,
-    Callback = function(State)
-        Settings.RiotShieldWallbang = State
-        RiotShieldWallbang.Set(State)
-    end,
-})
-        ;(function()
-            -- default-on safety toggles at startup (user can turn them off)
-            for _, name in ipairs({ "AntiVoid", "AntiElectricFence", "AntiSkyBarrier", "AntiKick", "AntiInvis", "TaseBypass" }) do
-                local control = Controls[name]
-                if control and control.Set then control:Set(true) end
-            end
-        end)()
 
 Tabs.Player:Section({ Title = "Doors" })
 Controls.YDRemoveDoors = Tabs.Player:Toggle({ Title = "Remove Doors", Value = false, Callback = function() PortFire("remove_doors") end })
@@ -22136,6 +22062,18 @@ Controls.YDBEInmates = Tabs.Player:Toggle({
 BEInmates.BindToggle(Controls.YDBEInmates)
 
 Tabs.Visuals:Section({ Title = "ESP" })
+
+Controls.ESPBoxesToggle = Tabs.Visuals:Toggle({
+    Title = "Box ESP",
+    Value = Settings.ESPBoxes == true,
+    Callback = function(State) Settings.ESPBoxes = State == true end,
+})
+
+Controls.ESPHealthBarsToggle = Tabs.Visuals:Toggle({
+    Title = "Health Bar ESP",
+    Value = Settings.ESPHealthBars == true,
+    Callback = function(State) Settings.ESPHealthBars = State == true end,
+})
 Controls.YDEspXray = Tabs.Visuals:Toggle({ Title = "X-Ray Vision", Value = false, Callback = function() PortFire("xray") end })
 Controls.YDEspName = Tabs.Visuals:Toggle({ Title = "Name ESP", Value = false, Callback = function() PortFire("name_esp") PortFire("nickname_esp") end })
 Controls.YDEspPriority = Tabs.Visuals:Toggle({ Title = "Priority ESP", Value = false, Callback = function() PortFire("priority_esp") end })
@@ -22172,7 +22110,7 @@ do
                             if not bb then
                                 bb = Instance.new("BillboardGui")
                                 bb.Name = "VALKYRIE_ProfileESP"
-                                bb.Size = UDim2.fromOffset(64, 84)
+                                bb.Size = UDim2.fromOffset(64, 62)
                                 bb.StudsOffset = Vector3.new(0, 3.0, 0)
                                 bb.AlwaysOnTop = true
                                 bb.ResetOnSpawn = true
@@ -22191,20 +22129,6 @@ do
                                 istroke.Thickness = 2
                                 istroke.Parent = img
                                 img.Parent = bb
-                                local name = Instance.new("TextLabel")
-                                name.Name = "Who"
-                                name.Size = UDim2.new(1, 0, 0, 16)
-                                name.Position = UDim2.fromOffset(0, 58)
-                                name.BackgroundTransparency = 0.35
-                                name.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
-                                name.Font = Enum.Font.GothamBold
-                                name.TextSize = 11
-                                name.TextColor3 = Color3.fromRGB(240, 240, 245)
-                                name.Text = p.DisplayName
-                                local ncorner = Instance.new("UICorner")
-                                ncorner.CornerRadius = UDim.new(0, 4)
-                                ncorner.Parent = name
-                                name.Parent = bb
                                 bb.Parent = head
                             end
                             local img = bb:FindFirstChild("Pic")
@@ -22240,7 +22164,59 @@ Tabs.Visuals:Section({ Title = "2D Overlays & Info" })
 Controls.SilentTargetSnap = Tabs.Visuals:Toggle({ Title = "Silent Aim Target Line", Value = false, Callback = function(State) Settings.SilentTargetSnap = State end })
 
 Tabs.Visuals:Section({ Title = "Rainbow Pulse" })
+Tabs.Visuals:Dropdown({ Title = "Rainbow Pulse Style", Parent = "Rainbow Pulse (flowing color glow)", Values = { "Rainbow", "Ocean", "Fire", "Mint", "Violet", "Pulse White" }, Value = "Rainbow", Callback = function(Value) Settings.RainbowPulseStyle = Value or "Rainbow" end })
 Tabs.Visuals:Toggle({ Title = "Rainbow Pulse (flowing color glow)", Value = false, Callback = function(State) Settings.RainbowPulse.Set(State) end })
+
+do
+    Settings.CheaterESP = false
+    local function removeCheaterTag(p)
+        local head = p.Character and p.Character:FindFirstChild("Head")
+        local bb = head and head:FindFirstChild("VALKYRIE_CheaterESP")
+        if bb then bb:Destroy() end
+    end
+    Controls.CheaterESP = Tabs.Visuals:Toggle({
+        Title = "Cheater ESP",
+        Value = false,
+        Callback = function(State)
+            Settings.CheaterESP = State == true
+            if not State then
+                for _, p in ipairs(game.Players:GetPlayers()) do removeCheaterTag(p) end
+            end
+        end,
+    })
+    task.spawn(function()
+        while true do
+            task.wait(0.5)
+            for _, p in ipairs(game.Players:GetPlayers()) do
+                if p ~= game.Players.LocalPlayer then
+                    local head = p.Character and p.Character:FindFirstChild("Head")
+                    local bb = head and head:FindFirstChild("VALKYRIE_CheaterESP")
+                    local want = Settings.CheaterESP and VALKYRIE_CheaterIds and VALKYRIE_CheaterIds[p.UserId] == true
+                    if want and head and not bb then
+                        bb = Instance.new("BillboardGui")
+                        bb.Name = "VALKYRIE_CheaterESP"
+                        bb.Size = UDim2.fromOffset(120, 22)
+                        bb.StudsOffset = Vector3.new(0, 3.6, 0)
+                        bb.AlwaysOnTop = true
+                        bb.ResetOnSpawn = true
+                        local lbl = Instance.new("TextLabel")
+                        lbl.Size = UDim2.fromScale(1, 1)
+                        lbl.BackgroundTransparency = 1
+                        lbl.Font = Enum.Font.GothamBold
+                        lbl.TextSize = 14
+                        lbl.TextColor3 = Color3.fromRGB(255, 40, 40)
+                        lbl.TextStrokeTransparency = 0.4
+                        lbl.Text = "[Cheater!]"
+                        lbl.Parent = bb
+                        bb.Parent = head
+                    elseif bb and not want then
+                        bb:Destroy()
+                    end
+                end
+            end
+        end
+    end)
+end
 
 Tabs.Visuals:Section({ Title = "World Lighting" })
 
@@ -23655,8 +23631,8 @@ game.Players.PlayerRemoving:Connect(function(p)
     if p ~= LocalPlayer then scheduleDropdownRefresh() end
 end)
 
-Tabs.Target:Section({ Title = "Force Kick" })
-Controls.YDForceKick = Tabs.Target:Button({ Title = "Force Kick", Callback = function()
+Tabs.Target:Section({ Title = "Kick" })
+Controls.YDForceKick = Tabs.Target:Button({ Title = "Kick", Callback = function()
     if selectedTargetName == "" then
         UI:Notify({ Title = "Force Kick", Content = "First, choose a player", Duration = 3, Type = "warn" })
         return
@@ -23664,7 +23640,33 @@ Controls.YDForceKick = Tabs.Target:Button({ Title = "Force Kick", Callback = fun
     YDSelectedTargetName = selectedTargetName
     PortFire("forcekick_selected")
 end })
-Controls.YDForceKickStop = Tabs.Target:Button({ Title = "Stop Force Kick", Callback = function() PortFire("forcekick_stop") end })
+Controls.YDForceKickStop = Tabs.Target:Button({ Title = "Stop Kick", Callback = function() PortFire("forcekick_stop") end })
+
+do
+    local LOOP_KICK_TEAMS = { Inmates = true, Guards = true, Criminal = true, Criminals = true }
+    local loopKickOn = false
+    Controls.LoopKick = Tabs.Target:Toggle({
+        Title = "Loop Kick",
+        Desc = "Kicks the Target Player while they are Inmates, Guards or Criminal",
+        Value = false,
+        Callback = function(State)
+            loopKickOn = State == true
+        end,
+    })
+    task.spawn(function()
+        while true do
+            task.wait(1)
+            if loopKickOn and selectedTargetName ~= "" then
+                local p = game.Players:FindFirstChild(selectedTargetName)
+                local teamName = p and p.Team and p.Team.Name
+                local running = Settings.ForceKick and Settings.ForceKick.IsRunning and Settings.ForceKick.IsRunning()
+                if p and teamName and LOOP_KICK_TEAMS[teamName] and not running and Settings.ForceKick and Settings.ForceKick.Start then
+                    pcall(Settings.ForceKick.Start, p)
+                end
+            end
+        end
+    end)
+end
 
 -- Auto Rejoin: while ON, kicks aimed at us are swallowed and we rejoin the same
 -- server. Covers Force Kick, PortFire forcekick paths and Admin Valkyrie ;kick.
@@ -24021,7 +24023,7 @@ Controls.BotIdEspToggle = Tabs.Target:Toggle({
 })
 
 local cmdBar2 = nil
-local CMD_NAMES = { ".arrow", ".autoarrest", ".autoguns", ".autohvh", ".bots", ".bow", ".bring", ".bringcar", ".check", ".circle", ".dance", ".fling", ".follow", ".give", ".gunkill", ".kick", ".kill", ".killaura", ".loopfollow", ".loopgunkill", ".loopkill", ".meelekill", ".orbit", ".protect", ".remove", ".revenge", ".revengebot", ".ripple", ".spin", ".spinbot", ".stage", ".stop", ".trail", ".type", ".unrevenge", ".unrevengebot", ".wallbang", ".whitelist", ".whitelistteam" }
+local CMD_NAMES = { ".autoarrest", ".autoguns", ".autohvh", ".bots", ".bring", ".bringcar", ".check", ".dance", ".fling", ".follow", ".give", ".gunkill", ".kick", ".kill", ".killaura", ".loopfollow", ".loopgunkill", ".loopkill", ".meelekill", ".orbit", ".protect", ".remove", ".revenge", ".revengebot", ".ripple", ".spin", ".spinbot", ".stage", ".stop", ".trail", ".type", ".unrevenge", ".unrevengebot", ".wallbang", ".whitelist", ".whitelistteam" }
 local function ensureCmdBar2()
     if cmdBar2 and cmdBar2.Parent then return cmdBar2 end
     local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 5)
@@ -24165,7 +24167,7 @@ local COMMANDS_TEXT = table.concat({
     ".meelekill <user>        kill that player with fists (.meleekill)",
     ".gunkill <user>          hunt and kill with MP5 (no blink)",
     ".loopgunkill <user>      gunkill through respawns",
-    ".kick <user>             one bot force kicks that user (.forcekick)",
+    ".kick <user>             one bot kicks that user",
     ".fling <user>            one bot fling cars that user until .stop",
     ".killaura <distance>     spray MP5 (wallbang) at anyone in range",
     ".wallbang                shoot through walls",
@@ -24191,19 +24193,6 @@ local COMMANDS_TEXT = table.concat({
     ".wave .point .cheer .laugh  emotes",
     ".spin .shake .jump .sit .flip  body actions",
     ".spinbot [speed]         cheat-style fast spinbot",
-    "",
-    "-- fx --",
-    ".trail .rainbow .neon .sparkle .fire .smoke  toggle effect on bots",
-    "",
-    "-- waves --",
-    ".ripple .pulse .sine .stadium .tornado .float .pendulum .bounce  wave moves around <user>",
-    "",
-    "-- reactions --",
-    ".bow .domino .march .applause .crawl  react around <user>",
-    "",
-    "-- formations --",
-    ".circle .line .stack .scatter .heart .star .spiral .stairs  formation around <user>",
-    ".arrow .fan .conga .crowd .scroll  more formations (arrow aims at <user>)",
     "",
     "-- whitelist --",
     ".whitelist <user>        bots never attack that player",
@@ -24338,6 +24327,10 @@ end
 
 Tabs.Locations:Section({ Title = "Spawn Point" })
 Controls.YDSetSpawn = Tabs.Locations:Button({ Title = "Set Spawn Point", Callback = function() PortFire("SetSpawnPoint") end })
+Controls.YDDeleteSpawn = Tabs.Locations:Button({ Title = "Delete Spawn Point", Callback = function()
+    pcall(function() LocalPlayer:SetAttribute("LudowigSavedSpawnpoint", nil) end)
+    UI:Notify({ Title = "Locations", Content = "Saved spawn point deleted", Duration = 2.5 })
+end })
 Controls.YDGoSpawn = Tabs.Locations:Button({ Title = "Teleport To Spawn Point", Callback = function() PortFire("TeleportToSpawn") end })
 
 do
@@ -25196,7 +25189,7 @@ end)()
     })
 
     Tabs.Configs:Button({
-        Title = "Save Config",
+        Title = "Save",
         Icon = "save",
         ButtonText = "Save",
         Callback = function()
@@ -25217,7 +25210,7 @@ end)()
     })
 
     Tabs.Configs:Button({
-        Title = "Delete / Reset Config",
+        Title = "Delete",
         Icon = "trash",
         ButtonText = "Delete",
         Callback = function()
@@ -25242,6 +25235,52 @@ end)()
             UI:Notify({ Title = "Config Manager", Content = "Deleted config: " .. target, Duration = 2.5 })
         end,
     })
+
+    Tabs.Configs:Button({
+        Title = "Reset Settings",
+        Icon = "rotate-ccw",
+        ButtonText = "Reset",
+        Callback = function()
+            loadConfigByName("default")
+            UI:Notify({ Title = "Config Manager", Content = "All settings reset (everything off)", Duration = 2.5 })
+        end,
+    })
+
+    local AUTOLOAD_PATH = CFG_DIR .. "/autoload.txt"
+    Tabs.Configs:Button({
+        Title = "Make Auto Load",
+        Icon = "check",
+        ButtonText = "Make",
+        Callback = function()
+            local name = cleanName(selectedConfig)
+            if name == "" or not hasFS() then return end
+            ensureDir()
+            pcall(function() writefile(AUTOLOAD_PATH, name) end)
+            UI:Notify({ Title = "Config Manager", Content = "Auto load set: " .. name, Duration = 2.5 })
+        end,
+    })
+
+    Tabs.Configs:Button({
+        Title = "Clear Auto Load",
+        Icon = "x",
+        ButtonText = "Clear",
+        Callback = function()
+            if hasFS() and typeof(delfile) == "function" and typeof(isfile) == "function" and isfile(AUTOLOAD_PATH) then
+                pcall(delfile, AUTOLOAD_PATH)
+            end
+            UI:Notify({ Title = "Config Manager", Content = "Auto load cleared", Duration = 2.5 })
+        end,
+    })
+
+    -- Load the config picked with "Make Auto Load" when the script starts
+    task.delay(1.5, function()
+        if not hasFS() or typeof(isfile) ~= "function" or typeof(readfile) ~= "function" then return end
+        if not isfile(AUTOLOAD_PATH) then return end
+        local ok, name = pcall(readfile, AUTOLOAD_PATH)
+        if ok and type(name) == "string" and name ~= "" then
+            loadConfigByName(name)
+        end
+    end)
 
 end)()
 
