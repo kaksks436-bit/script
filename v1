@@ -17519,6 +17519,26 @@ do
             )
             local myCharacter = player.Character
             local myRoot = myCharacter and myCharacter:FindFirstChild("HumanoidRootPart")
+            -- Bots only shot with a gun already in hand, so at range they never answered.
+            -- No gun in hand: equip one from the backpack and shoot on the next tick.
+            local gunNames = { ["AK-47"] = true, ["Remington 870"] = true, ["M9"] = true, ["M700"] = true,
+                ["M4A1"] = true, ["FAL"] = true, ["MP5"] = true, ["Revolver"] = true }
+            local selfHumanoid = myCharacter and myCharacter:FindFirstChildOfClass("Humanoid")
+            local heldTool = myCharacter and myCharacter:FindFirstChildWhichIsA("Tool")
+            if selfHumanoid and selfHumanoid.Health > 0 and not (heldTool and gunNames[heldTool.Name]) then
+                local backpack = player:FindFirstChildOfClass("Backpack")
+                local spare = nil
+                if backpack then
+                    for _, item in ipairs(backpack:GetChildren()) do
+                        if item:IsA("Tool") and gunNames[item.Name] then
+                            spare = item
+                            break
+                        end
+                    end
+                end
+                if spare then pcall(function() selfHumanoid:EquipTool(spare) end) end
+                return
+            end
             local tool = myCharacter and myCharacter:FindFirstChildWhichIsA("Tool")
             if tool and (tool.Name == "AK-47" or tool.Name == "Remington 870"
                 or tool.Name == "M9" or tool.Name == "M700" or tool.Name == "M4A1"
@@ -18321,9 +18341,9 @@ do
                 -- Gunner-with-gun heuristic removed: holding a gun near the victim is NOT
                 -- proof of the attack, so it used to blame innocent bystanders.
             end
-            -- Same nearest-enemy fallback protect uses (team excluded, radius-limited),
-            -- so bots answer the shots that protect already answers.
-            return nearestProtectAttacker(victim)
+            -- Confident sources only (creator tag / shot trace). No attacker = no revenge
+            -- kill: never fall back to the nearest innocent player.
+            return nil
         end
         local function findTaserAttacker(victim)
             local victimCharacter = victim and victim.Character
@@ -18416,20 +18436,23 @@ do
                     botAttackTarget = attacker
                     return
                 end
-                task.defer(function()
-                    if botRevenge.token ~= token then return end
-                    local late = nil
-                    if victimHumanoid then
-                        local tag = victimHumanoid:FindFirstChild("creator") or victimHumanoid:FindFirstChild("Creator")
+                -- The creator tag can land a little after the health drop (punch, taser,
+                -- gun), so keep checking for ~0.6s before giving up.
+                task.spawn(function()
+                    local deadline = os.clock() + 0.6
+                    while os.clock() < deadline do
+                        if botRevenge.token ~= token then return end
+                        local tag = victimHumanoid and (victimHumanoid:FindFirstChild("creator") or victimHumanoid:FindFirstChild("Creator"))
                         if not tag and victim and victim.Character then
                             tag = victim.Character:FindFirstChild("creator") or victim.Character:FindFirstChild("Creator")
                         end
-                        local value = tag and tag:IsA("ObjectValue") and tag.Value
-                        late = value and value:IsA("Player") and value
-                            or (value and value:IsA("Model") and Players:GetPlayerFromCharacter(value))
-                    end
-                    if late and eligibleProtectAttacker(late, true) then
-                        botAttackTarget = late
+                        local value = tag and tag:IsA("ObjectValue") and tag.Value or nil
+                        local late = value and (value:IsA("Player") and value or (value:IsA("Model") and Players:GetPlayerFromCharacter(value))) or nil
+                        if late and eligibleProtectAttacker(late, true) then
+                            botAttackTarget = late
+                            return
+                        end
+                        task.wait(0.05)
                     end
                 end)
             end
