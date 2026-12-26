@@ -19018,7 +19018,12 @@ do
             -- bot task numbers: ".kill ahmet 1,2,3" -> only the bots numbered 1/2/3 act
             if argument and argument ~= "" and command ~= "type" then
                 local namePart, nosPart = argument:match("^(.-)%s+(%d[%d,]*)$")
-                if nosPart and namePart and namePart ~= "" then
+                if not nosPart and not findCommandPlayer(argument) then
+                    -- numbers only, no username: ".follow 1,2" / ".bring 3" / ".kill 2"
+                    nosPart = argument:match("^(%d[%d,]*)$")
+                    if nosPart then namePart = "" end
+                end
+                if nosPart and namePart then
                     local wanted = {}
                     for n in nosPart:gmatch("%d+") do
                         wanted[tonumber(n)] = true
@@ -19031,11 +19036,12 @@ do
             if command:sub(1, 2) == "un" then
                 local base = command:sub(3)
                 if base == "follow" or base == "bring" or base == "orbit" or base == "protect" then
+                    if base == "follow" or base == "bring" then botExtras.loopHomeTarget = nil end
                     stopProtectMonitoring()
                     protectedPlayer, botLeader, botFollowing = nil, nil, false
                     botAttackTarget, autoDefend, botOrbit = nil, false, false
                     orbitStart = 0
-                elseif base == "loopfollow" or base == "loopbring" then
+                elseif base == "loopfollow" then
                     botExtras.loopHomeTarget = nil
                     stopProtectMonitoring()
                     protectedPlayer, botLeader, botFollowing = nil, nil, false
@@ -19436,9 +19442,12 @@ do
             elseif command == "bring" then
                 stopProtectMonitoring()
                 stopBotKickSession()
+                -- home: after kill/loopkill/etc. the bots return to this spot by themselves
+                botExtras.loopHomeTarget = sender
+                botExtras.loopHomeMode = "bring"
                 protectedPlayer, botLeader, botFollowing = nil, sender, true
                 botAttackTarget, autoDefend, botOrbit = nil, false, false
-                formationIndex, formationSpacing = 1, 3
+                formationIndex, formationSpacing = 1, 4
                 local root = char and char:FindFirstChild("HumanoidRootPart")
                 local leaderRoot = sender.Character and sender.Character:FindFirstChild("HumanoidRootPart")
                 if root and leaderRoot and not botIsCriminalShielded() then root.CFrame = leaderRoot.CFrame * formationOffset(collisionFreeSlot(leaderRoot)) end
@@ -19463,6 +19472,8 @@ do
 
                 local target = (argument == "") and sender or findCommandPlayer(argument)
                 if target then
+                    botExtras.loopHomeTarget = target
+                    botExtras.loopHomeMode = "follow"
                     protectedPlayer, botLeader, botFollowing = nil, target, true
                     botAttackTarget, autoDefend, botOrbit = nil, false, false
                     formationIndex, formationSpacing = 1, 4
@@ -19505,17 +19516,6 @@ do
                     botAttackTarget, autoDefend, botOrbit = nil, false, false
                     formationIndex, formationSpacing = 1, 4
                 end
-            elseif command == "loopbring" then
-                stopProtectMonitoring()
-                stopBotKickSession()
-                botExtras.loopHomeTarget = sender
-                botExtras.loopHomeMode = "bring"
-                protectedPlayer, botLeader, botFollowing = nil, sender, true
-                botAttackTarget, autoDefend, botOrbit = nil, false, false
-                formationIndex, formationSpacing = 1, 3
-                local root3 = char and char:FindFirstChild("HumanoidRootPart")
-                local leaderRoot3 = sender.Character and sender.Character:FindFirstChild("HumanoidRootPart")
-                if root3 and leaderRoot3 and not botIsCriminalShielded() then root3.CFrame = leaderRoot3.CFrame * formationOffset(collisionFreeSlot(leaderRoot3)) end
             elseif command == "killaura" then
                 local radius = tonumber(argument)
                 if not radius and argument ~= "" then radius = 25 end
@@ -19704,6 +19704,15 @@ do
                 end
                 rosterConfigured = true
                 return
+            end
+            -- ".give ahmet 1,2" / ".remove ahmet perms 3": the numbers pick which bots take it
+            local giveText, giveNos = text:match("^(%.[%a]+%s+.-)%s+(%d[%d,]*)%s*$")
+            if giveText and (giveText:lower():match("^%.give%s") or giveText:lower():match("^%.remove%s")) then
+                local wanted = {}
+                for n in giveNos:gmatch("%d+") do wanted[tonumber(n)] = true end
+                local myNo = botTaskNumber(player)
+                if not (myNo and wanted[myNo]) then return end
+                text = giveText
             end
             local action, username = text:match("^%.([%a]+)%s+@?([%w_]+)%s+[Pp][Ee][Rr][Mm][Ss]%s*$")
             if not action then
@@ -20157,20 +20166,17 @@ do
                             botFollowState.handle = botFollowMakeHandle(leaderRoot)
                             botFollowState.handleFor = leaderRoot
                         end
-                        root.CFrame = leaderRoot.CFrame * followOffset
-                        -- settle: when the leader stands still the bots stand still too
-                        if leaderRoot.AssemblyLinearVelocity.Magnitude < 0.5 then
-                            root.AssemblyLinearVelocity = Vector3.zero
+                        -- smooth follow: ease toward the slot instead of snapping every frame.
+                        -- Snapping + copied leader velocity made the bots jitter and spring.
+                        local targetCF = leaderRoot.CFrame * followOffset
+                        if (targetCF.Position - root.Position).Magnitude > 12 then
+                            root.CFrame = targetCF
                         else
-                            root.AssemblyLinearVelocity = leaderRoot.AssemblyLinearVelocity
+                            root.CFrame = root.CFrame:Lerp(targetCF, 0.3)
                         end
+                        local followVel = root.AssemblyLinearVelocity
+                        root.AssemblyLinearVelocity = Vector3.new(0, followVel.Y, 0)
                         root.AssemblyAngularVelocity = Vector3.zero
-                        if botFollowSH then
-                            pcall(botFollowSH, root, "PhysicsRepRootPart", leaderRoot)
-                            if botFollowState.handle then
-                                pcall(botFollowSH, root, "PhysicsRepRootRef", botFollowState.handle)
-                            end
-                        end
                     end
                     -- anti-fall: hover at the arranged spot instead of dropping like a stone
                     local hoverVel = root.AssemblyLinearVelocity
@@ -24255,7 +24261,6 @@ local COMMANDS_TEXT = table.concat({
     ".follow [<user>]         follow the controller or <user>",
     ".loopfollow <user>       follow them, return after each action",
     ".bring                   teleport bots to the controller",
-    ".loopbring               stay at the controller, return after each action",
     ".orbit [<user>] [speed]  circle the controller or <user> (speed default 0.75)",
     ".protect [<user>] [speed] orbit and retaliate (optional orbit speed)",
     ".stage                   teleport bots to the stage point",
