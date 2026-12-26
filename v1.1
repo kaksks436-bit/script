@@ -18003,9 +18003,9 @@ do
                 -- Gunner-with-gun heuristic removed: holding a gun near the victim is NOT
                 -- proof of the attack, so it used to blame innocent bystanders.
             end
-            -- Confident sources only (creator tag / shot trace). No attacker = no revenge
-            -- kill: never fall back to the nearest innocent player.
-            return nil
+            -- Same nearest-enemy fallback protect uses (team excluded, radius-limited),
+            -- so bots answer the shots that protect already answers.
+            return nearestProtectAttacker(victim)
         end
 
         local function bindProtectHealth(victim)
@@ -18239,37 +18239,10 @@ do
             return CFrame.new(x * formationSpacing, 0, z * formationSpacing)
         end
         local function collisionFreeSlot(leaderRoot)
+            -- No dodging: bots used to shuffle between ranks around nearby non-bot
+            -- players and each other, which kept them moving. Each bot keeps its own
+            -- rank (activeRank is the same numbering on every client).
             local preferred, count = activeRank()
-            if formationIndex == 7 then return preferred, count end
-            if not leaderRoot then return preferred, count end
-            local positions = {}
-            for rank = 1, count do
-                positions[rank] = (leaderRoot.CFrame * formationOffset(rank, count)).Position
-            end
-            local reserved = {}
-            for _, other in ipairs(Players:GetPlayers()) do
-                if other ~= player and other ~= botLeader and other ~= selectedController
-                    and other.UserId < player.UserId then
-                    local otherRoot = other.Character and other.Character:FindFirstChild("HumanoidRootPart")
-                    if otherRoot then
-                        local nearestRank, nearestDistance = nil, math.huge
-                        for rank = 1, count do
-                            local distance = (otherRoot.Position - positions[rank]).Magnitude
-                            if distance < nearestDistance then
-                                nearestRank, nearestDistance = rank, distance
-                            end
-                        end
-                        if nearestRank and nearestDistance < math.max(3.5, formationSpacing * 0.55) then
-                            reserved[nearestRank] = true
-                        end
-                    end
-                end
-            end
-            if not reserved[preferred] then return preferred, count end
-            for offset = 1, count - 1 do
-                local rank = ((preferred + offset - 1) % count) + 1
-                if not reserved[rank] then return rank, count end
-            end
             return preferred, count
         end
         local prefix = "!ydctrl45 "
