@@ -1944,8 +1944,8 @@ do
                     if playerHasGun(name) then
                         got += 1
                     else
-                        local spot = GUN_SPOT[name]
                         local giverPart = touchGiverFor(name)
+                        local spot = GUN_SPOT[name] or (giverPart and CFrame.new(giverPart.Position - Vector3.new(0, 10, 0)))
                         if not spot or not giverPart then
                             notify("Get Weapons", "No pickup for " .. name, 3)
                         else
@@ -2030,19 +2030,29 @@ local AutoGuns = (function()
         if running then return end
         running = true
         task.spawn(function()
+            local shieldGoneAt = nil
             while Enabled do
                 local char, hum, root = getCharacter()
                 if char and hum and root and hum.Health > 0 then
-                    for _, name in ipairs(missingSelected()) do
-                        local f = failedAt[name]
-                        if not f or os.clock() - f > 15 then
-                            if grabGunsBatch({ name }) > 0 then
-                                failedAt[name] = nil
-                            else
-                                failedAt[name] = os.clock()
+                    if hasShield(char, false) then
+                        shieldGoneAt = nil
+                    else
+                        shieldGoneAt = shieldGoneAt or os.clock()
+                        if os.clock() - shieldGoneAt >= 1 then
+                            for _, name in ipairs(missingSelected()) do
+                                local f = failedAt[name]
+                                if not f or os.clock() - f > 15 then
+                                    if grabGunsBatch({ name }) > 0 then
+                                        failedAt[name] = nil
+                                    else
+                                        failedAt[name] = os.clock()
+                                    end
+                                end
                             end
                         end
                     end
+                else
+                    shieldGoneAt = nil
                 end
                 task.wait(0.25)
             end
@@ -22286,17 +22296,15 @@ Controls.AutoReload = Tabs.Weapons:Toggle({
 
 Tabs.Weapons:Section({ Title = "Guns" })
 
-local _gunNames = { "Remington 870", "MP5", "AK-47" }
+local _gunNames = { "AK-47", "M4A1", "MP5", "Remington 870", "M700", "FAL", "Revolver" }
 
-Controls.GetGuns = Tabs.Weapons:Dropdown({
+Controls.GetGuns = Tabs.Weapons:Button({
     Title = "Get Guns",
-    Desc = "Pick one or more to automatically get them",
-    Multi = true,
-    Values = _gunNames,
-    Value = {},
-    Callback = function(List)
+    Desc = "Grabs the weapons selected in Auto Guns",
+    Callback = function()
+        local list = AutoGuns and AutoGuns.GetSelected and AutoGuns.GetSelected() or {}
         task.spawn(function()
-            grabGunsBatch(List or {})
+            grabGunsBatch(list)
         end)
     end,
 })
@@ -23549,7 +23557,7 @@ Controls.TriggerBotRange = Tabs.Combat:Slider({
 
 Tabs.Combat:Section({ Title = "Kill & Arrest" })
 
-Tabs.Target:Section({ Title = "Target Killer" })
+Tabs.Target:Section({ Title = "Target Player" })
 
 local selectedTargetName = ""
 local tkDisplayToName = {}
@@ -23572,6 +23580,8 @@ local function getTkValues()
     return values
 end
 
+-- One shared selection: picking a player sends Target Killer to them right away,
+-- and AutoHvH goes to the selected player when it is switched on.
 local tkDropdown = Tabs.Target:Dropdown({
     Title = "Target Player",
     Values = getTkValues(),
@@ -23610,6 +23620,25 @@ tkToggle = Tabs.Target:Toggle({
 
 Controls.TargetAntiAimbot = Tabs.Target:Toggle({ Title = "Anti-Aimbot Blink", Parent = "Auto Kill Target", Value = true, Callback = function(State) Settings.TargetAntiAimbot = State end })
 
+local hvhToggle
+hvhToggle = Tabs.Target:Toggle({
+    Title = "AutoHvH",
+    Value = false,
+    Callback = function(State)
+        if State then
+            if selectedTargetName == "" then
+                UI:Notify({ Title = "Error", Content = "First, choose a player", Duration = 3 })
+                task.spawn(function()
+                    if hvhToggle and hvhToggle.Set then hvhToggle:Set(false) end
+                end)
+                return
+            end
+            Settings.AutoHvH.SetTargetName(selectedTargetName)
+        end
+        Settings.AutoHvH.Set(State)
+    end,
+})
+
 local _refreshDropdownScheduled = false
 local function scheduleDropdownRefresh()
     if _refreshDropdownScheduled then return end
@@ -23625,76 +23654,6 @@ end)
 game.Players.PlayerRemoving:Connect(function(p)
     if p ~= LocalPlayer then scheduleDropdownRefresh() end
 end)
-
-;(function()
-Tabs.Target:Section({ Title = "AutoHvH" })
-
-local hvhSelectedName = ""
-local hvhDisplayToName = {}
-local function hvhDisplayFor(p)
-    if p.DisplayName == p.Name then return p.Name end
-    return p.DisplayName .. " (" .. p.Name .. ")"
-end
-local function getHvhValues()
-    local values, plist = {}, {}
-    hvhDisplayToName = {}
-    for _, p in ipairs(game.Players:GetPlayers()) do
-        if p ~= LocalPlayer then table.insert(plist, p) end
-    end
-    table.sort(plist, function(a, b) return hvhDisplayFor(a) < hvhDisplayFor(b) end)
-    for _, p in ipairs(plist) do
-        local disp = hvhDisplayFor(p)
-        hvhDisplayToName[disp] = p.Name
-        table.insert(values, disp)
-    end
-    return values
-end
-
-local hvhDropdown = Tabs.Target:Dropdown({
-    Title = "HvH Player",
-    Values = getHvhValues(),
-    Value = nil,
-    Callback = function(Value)
-        local name = hvhDisplayToName[Value]
-        if name then
-            hvhSelectedName = name
-            Settings.AutoHvH.SetTargetName(name)
-        end
-    end,
-})
-
-local hvhToggle
-hvhToggle = Tabs.Target:Toggle({
-    Title = "AutoHvH",
-    Value = false,
-    Callback = function(State)
-        if State and hvhSelectedName == "" then
-            UI:Notify({ Title = "Error", Content = "First, choose a player", Duration = 3 })
-            task.spawn(function()
-                if hvhToggle and hvhToggle.Set then hvhToggle:Set(false) end
-            end)
-            return
-        end
-        Settings.AutoHvH.Set(State)
-    end,
-})
-
-local _hvhRefreshScheduled = false
-local function scheduleHvhRefresh()
-    if _hvhRefreshScheduled then return end
-    _hvhRefreshScheduled = true
-    task.delay(0.3, function()
-        _hvhRefreshScheduled = false
-        pcall(function() hvhDropdown:Refresh(getHvhValues()) end)
-    end)
-end
-game.Players.PlayerAdded:Connect(function(p)
-    if p ~= LocalPlayer then scheduleHvhRefresh() end
-end)
-game.Players.PlayerRemoving:Connect(function(p)
-    if p ~= LocalPlayer then scheduleHvhRefresh() end
-end)
-end)()
 
 Tabs.Target:Section({ Title = "Force Kick" })
 Controls.YDForceKick = Tabs.Target:Button({ Title = "Force Kick", Callback = function()
@@ -24014,19 +23973,6 @@ local function getBotValues()
     return values
 end
 
-Controls.BotTargetPlayer = Tabs.Target:Dropdown({
-    Title = "Bot Target Player",
-    Values = getBotValues(),
-    Value = nil,
-    Callback = function(Value)
-        local name = botDisplayToName[Value]
-        local target = name and game.Players:FindFirstChild(name) or nil
-        if target then
-            if BotMenuAPI and BotMenuAPI.SetTarget then BotMenuAPI.SetTarget(target) end
-        end
-    end,
-})
-
 Controls.BotController = Tabs.Target:Dropdown({
     Title = "Bot Controller",
     Values = getBotValues(),
@@ -24074,8 +24020,8 @@ Controls.BotIdEspToggle = Tabs.Target:Toggle({
     end,
 })
 
-local botViewTarget = nil
 local cmdBar2 = nil
+local CMD_NAMES = { ".arrow", ".autoarrest", ".autoguns", ".autohvh", ".bots", ".bow", ".bring", ".bringcar", ".check", ".circle", ".dance", ".fling", ".follow", ".give", ".gunkill", ".kick", ".kill", ".killaura", ".loopfollow", ".loopgunkill", ".loopkill", ".meelekill", ".orbit", ".protect", ".remove", ".revenge", ".revengebot", ".ripple", ".spin", ".spinbot", ".stage", ".stop", ".trail", ".type", ".unrevenge", ".unrevengebot", ".wallbang", ".whitelist", ".whitelistteam" }
 local function ensureCmdBar2()
     if cmdBar2 and cmdBar2.Parent then return cmdBar2 end
     local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 5)
@@ -24090,7 +24036,13 @@ local function ensureCmdBar2()
     bar.BorderSizePixel = 0
     bar.Visible = false
     bar.ZIndex = 60
-    bar.Parent = playerGui
+    local barGui = Instance.new("ScreenGui")
+    barGui.Name = "VALKYRIE_Cmdbar2Gui"
+    barGui.ResetOnSpawn = false
+    barGui.IgnoreGuiInset = true
+    barGui.DisplayOrder = 150
+    barGui.Parent = playerGui
+    bar.Parent = barGui
     local corner = Instance.new("UICorner")
     corner.CornerRadius = UDim.new(0, 10)
     corner.Parent = bar
@@ -24134,7 +24086,45 @@ local function ensureCmdBar2()
     hint.Text = "SEND"
     hint.ZIndex = 61
     hint.Parent = bar
+    local hintList = Instance.new("TextLabel")
+    hintList.Name = "Suggestions"
+    hintList.AnchorPoint = Vector2.new(0, 1)
+    hintList.Position = UDim2.new(0, 0, 0, -6)
+    hintList.Size = UDim2.new(1, 0, 0, 0)
+    hintList.AutomaticSize = Enum.AutomaticSize.Y
+    hintList.BackgroundColor3 = Color3.fromRGB(16, 16, 18)
+    hintList.BackgroundTransparency = 0.12
+    hintList.BorderSizePixel = 0
+    hintList.Font = Enum.Font.Code
+    hintList.TextSize = 14
+    hintList.TextColor3 = Color3.fromRGB(0, 255, 170)
+    hintList.TextXAlignment = Enum.TextXAlignment.Left
+    hintList.TextYAlignment = Enum.TextYAlignment.Top
+    hintList.TextWrapped = true
+    hintList.Visible = false
+    hintList.ZIndex = 61
+    hintList.Parent = bar
+    local hintPad = Instance.new("UIPadding")
+    hintPad.PaddingLeft = UDim.new(0, 12)
+    hintPad.PaddingTop = UDim.new(0, 6)
+    hintPad.PaddingBottom = UDim.new(0, 6)
+    hintPad.Parent = hintList
+    box:GetPropertyChangedSignal("Text"):Connect(function()
+        local text = box.Text:lower()
+        local word = text:match("^(%.%S*)")
+        if not word then hintList.Visible = false return end
+        local out = {}
+        for _, c in ipairs(CMD_NAMES) do
+            if c:sub(1, #word) == word then table.insert(out, c) end
+        end
+        if #out == 0 or (#out == 1 and out[1] == word) then hintList.Visible = false return end
+        local shown = {}
+        for i = 1, math.min(#out, 12) do shown[i] = out[i] end
+        hintList.Text = table.concat(shown, "   ")
+        hintList.Visible = true
+    end)
     box.FocusLost:Connect(function(enter)
+        hintList.Visible = false
         if enter and box.Text ~= "" then
             local text = box.Text
             box.Text = ""
@@ -24159,36 +24149,6 @@ Controls.BotCmdBarButton = Tabs.Target:Button({
         end
     end,
 })
-Controls.BotViewTarget = Tabs.Target:Button({
-    Title = "View Target",
-    Callback = function()
-        local t = BotMenuAPI and BotMenuAPI.GetTarget and BotMenuAPI.GetTarget() or nil
-        local hum = t and t.Character and t.Character:FindFirstChildOfClass("Humanoid")
-        local cam = workspace.CurrentCamera
-        if hum and cam then
-            if botViewTarget == t then
-                local selfHum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-                if selfHum then cam.CameraSubject = selfHum end
-                botViewTarget = nil
-            else
-                cam.CameraSubject = hum
-                botViewTarget = t
-            end
-        end
-    end,
-})
-Controls.BotGotoTarget = Tabs.Target:Button({
-    Title = "Goto Target",
-    Callback = function()
-        local t = BotMenuAPI and BotMenuAPI.GetTarget and BotMenuAPI.GetTarget() or nil
-        local char = t and t.Character
-        local myChar = LocalPlayer.Character
-        if char and myChar then
-            myChar:PivotTo(char:GetPivot())
-        end
-    end,
-})
-
 local commandsVisible = false
 local commandsFrame = nil
 local COMMANDS_TEXT = table.concat({
@@ -24349,7 +24309,6 @@ local function scheduleBotDropdownRefresh()
     task.delay(0.3, function()
         _botRefreshScheduled = false
         local vals = getBotValues()
-        pcall(function() Controls.BotTargetPlayer:Refresh(vals) end)
         pcall(function() Controls.BotController:Refresh(vals) end)
     end)
 end
