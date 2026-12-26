@@ -17893,44 +17893,13 @@ do
             end
         end)
         local function collisionFreeSlot(leaderRoot)
-            local preferred = activeSlot()
-            if formationIndex == 7 then return preferred end
-            if not leaderRoot then return preferred end
-            local layout = formationLayouts[formationIndex]
-            local positions = {}
-            for slot = 1, 6 do
-                local xy = layout[slot]
-                positions[slot] = (leaderRoot.CFrame * CFrame.new(
-                    xy[1] * formationSpacing, 0, xy[2] * formationSpacing
-                )).Position
-            end
-            local reserved = {}
-            for _, other in ipairs(Players:GetPlayers()) do
-                if other ~= player and other ~= botLeader and other ~= selectedController
-                    and other.UserId < player.UserId then
-                    local otherRoot = other.Character and other.Character:FindFirstChild("HumanoidRootPart")
-                    if otherRoot then
-                        local nearestSlot, nearestDistance = nil, math.huge
-                        for slot = 1, 6 do
-                            local distance = (otherRoot.Position - positions[slot]).Magnitude
-                            if distance < nearestDistance then
-                                nearestSlot, nearestDistance = slot, distance
-                            end
-                        end
-
-                        if nearestSlot and nearestDistance < math.max(3.5, formationSpacing * 0.55) then
-                            reserved[nearestSlot] = true
-                        end
-                    end
-                end
-            end
-            if not reserved[preferred] then return preferred end
-
-            for offset = 1, 5 do
-                local slot = ((preferred + offset - 1) % 6) + 1
-                if not reserved[slot] then return slot end
-            end
-            return preferred
+            -- No dodging: bots used to shuffle between slots around nearby non-bot
+            -- players and each other, which kept them moving. Each bot keeps its own
+            -- numbered slot (same numbering on every client via botTaskNumber).
+            if slotManuallySelected then return botSlot end
+            local number = botTaskNumber(player)
+            if number then return ((number - 1) % 6) + 1 end
+            return activeSlot()
         end
         local function formationOffset(slot)
 
@@ -18293,9 +18262,9 @@ do
                 -- Gunner-with-gun heuristic removed: holding a gun near the victim is NOT
                 -- proof of the attack, so it used to blame innocent bystanders.
             end
-            -- Confident sources only (creator tag / shot trace). No attacker = no revenge
-            -- kill: never fall back to the nearest innocent player.
-            return nil
+            -- Same nearest-enemy fallback protect uses (team excluded, radius-limited),
+            -- so bots answer the shots that protect already answers.
+            return nearestProtectAttacker(victim)
         end
         local function findTaserAttacker(victim)
             local victimCharacter = victim and victim.Character
