@@ -22074,6 +22074,57 @@ Controls.ESPHealthBarsToggle = Tabs.Visuals:Toggle({
     Value = Settings.ESPHealthBars == true,
     Callback = function(State) Settings.ESPHealthBars = State == true end,
 })
+
+do
+    Settings.CheaterESP = false
+    local function removeCheaterTag(p)
+        local head = p.Character and p.Character:FindFirstChild("Head")
+        local bb = head and head:FindFirstChild("VALKYRIE_CheaterESP")
+        if bb then bb:Destroy() end
+    end
+    Controls.CheaterESP = Tabs.Visuals:Toggle({
+        Title = "Cheater ESP",
+        Value = false,
+        Callback = function(State)
+            Settings.CheaterESP = State == true
+            if not State then
+                for _, p in ipairs(game.Players:GetPlayers()) do removeCheaterTag(p) end
+            end
+        end,
+    })
+    task.spawn(function()
+        while true do
+            task.wait(0.5)
+            for _, p in ipairs(game.Players:GetPlayers()) do
+                if p ~= game.Players.LocalPlayer then
+                    local head = p.Character and p.Character:FindFirstChild("Head")
+                    local bb = head and head:FindFirstChild("VALKYRIE_CheaterESP")
+                    local want = Settings.CheaterESP and VALKYRIE_CheaterIds and VALKYRIE_CheaterIds[p.UserId] == true
+                    if want and head and not bb then
+                        bb = Instance.new("BillboardGui")
+                        bb.Name = "VALKYRIE_CheaterESP"
+                        bb.Size = UDim2.fromOffset(120, 22)
+                        bb.StudsOffset = Vector3.new(0, 3.6, 0)
+                        bb.AlwaysOnTop = true
+                        bb.ResetOnSpawn = true
+                        local lbl = Instance.new("TextLabel")
+                        lbl.Size = UDim2.fromScale(1, 1)
+                        lbl.BackgroundTransparency = 1
+                        lbl.Font = Enum.Font.GothamBold
+                        lbl.TextSize = 14
+                        lbl.TextColor3 = Color3.fromRGB(255, 40, 40)
+                        lbl.TextStrokeTransparency = 0.4
+                        lbl.Text = "[Cheater!]"
+                        lbl.Parent = bb
+                        bb.Parent = head
+                    elseif bb and not want then
+                        bb:Destroy()
+                    end
+                end
+            end
+        end
+    end)
+end
 Controls.YDEspXray = Tabs.Visuals:Toggle({ Title = "X-Ray Vision", Value = false, Callback = function() PortFire("xray") end })
 Controls.YDEspName = Tabs.Visuals:Toggle({ Title = "Name ESP", Value = false, Callback = function() PortFire("name_esp") PortFire("nickname_esp") end })
 Controls.YDEspPriority = Tabs.Visuals:Toggle({ Title = "Priority ESP", Value = false, Callback = function() PortFire("priority_esp") end })
@@ -22164,59 +22215,8 @@ Tabs.Visuals:Section({ Title = "2D Overlays & Info" })
 Controls.SilentTargetSnap = Tabs.Visuals:Toggle({ Title = "Silent Aim Target Line", Value = false, Callback = function(State) Settings.SilentTargetSnap = State end })
 
 Tabs.Visuals:Section({ Title = "Rainbow Pulse" })
-Tabs.Visuals:Dropdown({ Title = "Rainbow Pulse Style", Parent = "Rainbow Pulse (flowing color glow)", Values = { "Rainbow", "Ocean", "Fire", "Mint", "Violet", "Pulse White" }, Value = "Rainbow", Callback = function(Value) Settings.RainbowPulseStyle = Value or "Rainbow" end })
 Tabs.Visuals:Toggle({ Title = "Rainbow Pulse (flowing color glow)", Value = false, Callback = function(State) Settings.RainbowPulse.Set(State) end })
-
-do
-    Settings.CheaterESP = false
-    local function removeCheaterTag(p)
-        local head = p.Character and p.Character:FindFirstChild("Head")
-        local bb = head and head:FindFirstChild("VALKYRIE_CheaterESP")
-        if bb then bb:Destroy() end
-    end
-    Controls.CheaterESP = Tabs.Visuals:Toggle({
-        Title = "Cheater ESP",
-        Value = false,
-        Callback = function(State)
-            Settings.CheaterESP = State == true
-            if not State then
-                for _, p in ipairs(game.Players:GetPlayers()) do removeCheaterTag(p) end
-            end
-        end,
-    })
-    task.spawn(function()
-        while true do
-            task.wait(0.5)
-            for _, p in ipairs(game.Players:GetPlayers()) do
-                if p ~= game.Players.LocalPlayer then
-                    local head = p.Character and p.Character:FindFirstChild("Head")
-                    local bb = head and head:FindFirstChild("VALKYRIE_CheaterESP")
-                    local want = Settings.CheaterESP and VALKYRIE_CheaterIds and VALKYRIE_CheaterIds[p.UserId] == true
-                    if want and head and not bb then
-                        bb = Instance.new("BillboardGui")
-                        bb.Name = "VALKYRIE_CheaterESP"
-                        bb.Size = UDim2.fromOffset(120, 22)
-                        bb.StudsOffset = Vector3.new(0, 3.6, 0)
-                        bb.AlwaysOnTop = true
-                        bb.ResetOnSpawn = true
-                        local lbl = Instance.new("TextLabel")
-                        lbl.Size = UDim2.fromScale(1, 1)
-                        lbl.BackgroundTransparency = 1
-                        lbl.Font = Enum.Font.GothamBold
-                        lbl.TextSize = 14
-                        lbl.TextColor3 = Color3.fromRGB(255, 40, 40)
-                        lbl.TextStrokeTransparency = 0.4
-                        lbl.Text = "[Cheater!]"
-                        lbl.Parent = bb
-                        bb.Parent = head
-                    elseif bb and not want then
-                        bb:Destroy()
-                    end
-                end
-            end
-        end
-    end)
-end
+Tabs.Visuals:Dropdown({ Title = "Pulse Color Style", Values = { "Rainbow", "Ocean", "Fire", "Mint", "Violet", "Pulse White" }, Value = "Rainbow", Callback = function(Value) Settings.RainbowPulseStyle = Value or "Rainbow" end })
 
 Tabs.Visuals:Section({ Title = "World Lighting" })
 
